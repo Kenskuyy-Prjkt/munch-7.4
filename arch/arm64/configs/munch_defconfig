@@ -2459,22 +2459,34 @@ CONFIG_BPF_JIT_ALWAYS_ON=y
 # ft3658u-spi device ID (device-proven in the nura-munch port).
 CONFIG_TOUCHSCREEN_FT8756=y
 
-# Haptic: Awinic AW8697, same node as alioth (i2c 0x5a).
-CONFIG_INPUT_AW8697=m
+# Haptic: Awinic AW86927 on i2c15 (0x5a), LRA resonance 170 Hz in DTS.
 
-# Display panel: Samsung AMS667XX01, as on alioth. The munch panel is
-# assumed to be the same Samsung E4 family; this is UNVERIFIED on device.
-CONFIG_DRM_PANEL_SAMSUNG_AMS667XX01=y
+# Display panel: native L11R 38-08-0a driver (120 Hz proven in the
+# nura-munch port; 60 Hz mode known broken there). The alioth
+# AMS667XX01 alias is no longer used.
+CONFIG_DRM_PANEL_XIAOMI_MUNCH=y
+# CONFIG_DRM_PANEL_SAMSUNG_AMS667XX01 is not set
 
 # Fingerprint: alioth used FPC1540-TEE. munch uses Goodix, for which
 # mainline 7.4 has no fingerprint driver, so the alioth driver is
 # disabled here and no Goodix fingerprint driver is enabled.
 # CONFIG_FPC1540_TEE is not set
 
-# Camera sensors present in mainline camss, as on alioth.
-CONFIG_VIDEO_IMX582=m
+# Camera sensors: OV8856 ultrawide (upstream) plus munch-camera for
+# IMX596 front, GC02M1 macro and OV64B40/IMX582 main. Register tables
+# are firmware (xiaomi/munch/camera/*.tab) from the ROM vendor image,
+# not part of this tree.
+CONFIG_VIDEO_MUNCH_CAMERA=m
 CONFIG_VIDEO_OV8856=m
 CONFIG_VIDEO_DW9800=m
 CONFIG_INPUT_FINGERPRINT=y
 CONFIG_FINGERPRINT_GOODIX=y
 CONFIG_FINGERPRINT_FPC_TEE=y
+
+# Speaker amps: 2x NXP TFA9874 on TERT MI2S. Boost stays off in DTS
+# until speaker protection exists.
+CONFIG_SND_SOC_TFA987X=m
+
+# Modem/QRTR groundwork for SDX55 (MHI flashless port is a later series).
+CONFIG_QRTR=y
+CONFIG_MHI_BUS=m
