@@ -120,6 +120,23 @@ end:
 	return ret;
 }
 
+/* The number of microphones that are switched on */
+static unsigned int sm8250_num_mics(struct snd_soc_pcm_runtime *rtd)
+{
+	unsigned int tx_mask, rx_mask, tx_num, rx_num, mics = 0;
+	struct snd_soc_dai *codec_dai;
+	int i;
+
+	for_each_rtd_codec_dais(rtd, i, codec_dai) {
+		tx_mask = rx_mask = tx_num = rx_num = 0;
+		if (!snd_soc_dai_get_channel_map(codec_dai, &tx_num, &tx_mask,
+						 &rx_num, &rx_mask))
+			mics = max(mics, tx_num);
+	}
+
+	return mics;
+}
+
 static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 				     struct snd_pcm_hw_params *params)
 {
@@ -128,9 +145,17 @@ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 	struct snd_interval *channels = hw_param_interval(params,
 					SNDRV_PCM_HW_PARAM_CHANNELS);
 	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
+	unsigned int stream_channels = channels->min;
 
 	rate->min = rate->max = 48000;
 	channels->min = channels->max = 2;
+	/*
+	 * A mono stream needs a mono port, or the DSP mixes in the other
+	 * microphone. Calls need one as well, they switch one microphone off.
+	 */
+	if (snd_soc_rtd_to_cpu(rtd, 0)->id == TX_CODEC_DMA_TX_3 &&
+	    (stream_channels < 2 || sm8250_num_mics(rtd) < 2))
+		channels->min = channels->max = 1;
 	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
 
 	return 0;
