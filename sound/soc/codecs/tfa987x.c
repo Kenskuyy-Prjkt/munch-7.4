@@ -251,16 +251,16 @@ static int tfa987x_i2c_probe(struct i2c_client *i2c)
 	}
 
 	switch (rev) {
-		case 0x0b73:
-		case 0x1b72:
-		case 0x2b72:
-		case 0x3b72:
-		case 0x0c74:
-			dev_info(dev, "Chip revision: 0x%04x\n", rev);
-			break;
-		default:
-			dev_err(dev, "Unsupported chip revision: 0x%04x\n", rev);
-			return -ENODEV;
+	case 0x0b73:
+	case 0x1b72:
+	case 0x2b72:
+	case 0x3b72:
+	case 0x0c74:
+		dev_info(dev, "Chip revision: 0x%04x\n", rev);
+		break;
+	default:
+		dev_err(dev, "Unsupported chip revision: 0x%04x\n", rev);
+		return -ENODEV;
 	}
 
 	of_property_read_u32(dev->of_node, "sound-channel", &channel_index);
