@@ -416,6 +416,13 @@ static void qcom_pcie_set_slot_cap(struct dw_pcie *pci)
 	 * Attention Button Present in Slot Capabilities.
 	 */
 	val &= ~PCI_EXP_SLTCAP_ABP;
+
+	/*
+	 * Nothing is hotplugged on phones. With this set and no pciehp driver
+	 * the PCI core keeps the Root Port in D0 during system suspend, so the
+	 * link stays up and an endpoint never uses WAKE#.
+	 */
+	val &= ~(PCI_EXP_SLTCAP_HPC | PCI_EXP_SLTCAP_HPS);
 	writel(val, pci->dbi_base + offset + PCI_EXP_SLTCAP);
 
 	dw_pcie_dbi_ro_wr_dis(pci);
