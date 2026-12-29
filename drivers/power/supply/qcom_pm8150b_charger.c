@@ -261,6 +261,8 @@
 #define CDP_CURRENT_UA			3000000
 #define DCP_CURRENT_UA			3300000
 #define CURRENT_MAX_UA			DCP_CURRENT_UA
+/* Upper bound for an input limit advertised by Type-C / USB PD (TCPM) */
+#define TYPEC_ICL_MAX_UA		3000000
 
 /* pmi8150b registers represent current in increments of 1/40th of an amp */
 #define CURRENT_SCALE_FACTOR		50000
@@ -319,6 +321,7 @@ struct smb5_chip {
 	struct iio_channel *usb_in_v_chan;
 
 	struct power_supply *chg_psy;
+	bool ext_power_ready;
 };
 
 static bool bypass_charging;
@@ -498,6 +501,7 @@ static int smb5_set_term_current(struct smb5_chip *chip, int ua)
 static void smb5_status_change_work(struct work_struct *work)
 {
 	unsigned int charger_type, current_ua;
+	union power_supply_propval pval;
 	int usb_online = 0;
 	int count, rc;
 	struct smb5_chip *chip;
@@ -527,7 +531,8 @@ static void smb5_status_change_work(struct work_struct *work)
 		schedule_delayed_work(&chip->status_change_work,
 				      msecs_to_jiffies(1000));
 		dev_dbg(chip->dev, "get charger type failed, rerun apsd\n");
-		return;
+		/* Still honour a Type-C / PD limit while BC1.2 is pending */
+		charger_type = POWER_SUPPLY_USB_TYPE_UNKNOWN;
 	}
 
 	switch (charger_type) {
@@ -543,8 +548,38 @@ static void smb5_status_change_work(struct work_struct *work)
 		break;
 	}
 
+	/*
+	 * BC1.2 detection cannot see USB PD or Type-C Rp current: a PD charger
+	 * usually looks like SDP and would be held at 500 mA. Use the limit the
+	 * TCPM port negotiated (our "power-supplies" supplier) when it is higher.
+	 */
+	if (!power_supply_get_property_from_supplier(chip->chg_psy,
+						     POWER_SUPPLY_PROP_CURRENT_MAX,
+						     &pval) &&
+	    pval.intval > (int)current_ua)
+		current_ua = min_t(unsigned int, pval.intval, TYPEC_ICL_MAX_UA);
+
+	dev_dbg(chip->dev, "input current limit %u uA\n", current_ua);
 	smb5_set_current_limit(chip, current_ua);
 	power_supply_changed(chip->chg_psy);
+}
+
+static void smb5_external_power_changed(struct power_supply *psy)
+{
+	struct smb5_chip *chip = power_supply_get_drvdata(psy);
+
+	if (!READ_ONCE(chip->ext_power_ready))
+		return;
+
+	mod_delayed_work(system_dfl_wq, &chip->status_change_work,
+			 msecs_to_jiffies(100));
+}
+
+static void smb5_disable_ext_power(void *data)
+{
+	struct smb5_chip *chip = data;
+
+	WRITE_ONCE(chip->ext_power_ready, false);
 }
 
 static int smb5_get_iio_chan(struct smb5_chip *chip, struct iio_channel *chan,
@@ -800,6 +835,7 @@ static const struct power_supply_desc smb5_psy_desc = {
 	.get_property = smb5_get_property,
 	.set_property = smb5_set_property,
 	.property_is_writeable = smb5_property_is_writable,
+	.external_power_changed = smb5_external_power_changed,
 };
 
 /* Init sequence derived from vendor downstream driver */
@@ -989,6 +1025,11 @@ static int smb5_probe(struct platform_device *pdev)
 	if (rc)
 		return dev_err_probe(chip->dev, rc,
 				     "Failed to init status change work\n");
+
+	WRITE_ONCE(chip->ext_power_ready, true);
+	rc = devm_add_action_or_reset(chip->dev, smb5_disable_ext_power, chip);
+	if (rc < 0)
+		return rc;
 
 	if (chip->batt_info->voltage_max_design_uv < FLOAT_VOLTAGE_MIN_UV ||
 	    chip->batt_info->voltage_max_design_uv > FLOAT_VOLTAGE_MAX_UV)
