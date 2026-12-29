@@ -469,8 +469,26 @@ static void iris_hfi_gen1_session_ftb_done(struct iris_inst *inst, void *packet)
 				break;
 		}
 	}
-	if (!found)
+	if (!found) {
+		/*
+		 * Around a flush the firmware can return a buffer it has given
+		 * back before. An empty one has nothing for us, and is no
+		 * reason to give up on the session.
+		 */
+		if (inst->domain == DECODER &&
+		    (!filled_len || inst->flush_responses_pending)) {
+			dev_dbg(core->dev,
+				"stale output buffer: stream %u tag %u offset %u filled %u flags %#x flushes %u\n",
+				uncom_pkt->stream_id, output_tag, offset, filled_len,
+				hfi_flags, inst->flush_responses_pending);
+			return;
+		}
+		dev_err(core->dev,
+			"unknown output buffer: tag %u offset %u filled %u flags %#x flushes %u\n",
+			output_tag, offset, filled_len, hfi_flags,
+			inst->flush_responses_pending);
 		goto error;
+	}
 
 	buf->data_offset = offset;
 	buf->data_size = filled_len;
