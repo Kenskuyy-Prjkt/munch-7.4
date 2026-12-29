@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# munch mainline 7.4 standalone build + AnyKernel3 packaging.
+#
+# Usage:
+#   ./compile.sh              build Image/dtbs/modules, then package zip
+#   ./compile.sh --build-only build only, no AnyKernel3 zip
+#
+# AnyKernel3 lives outside this repo, next to the kernel folder
+# (../AnyKernel3), same layout as the E404 reference tree. It is cloned
+# from osm0sis/AnyKernel3 on first packaging run if missing.
+set -euo pipefail
+
+KERNEL_DIR="$(cd "$(dirname "$0")" && pwd)"
+BASE_DIR="$(dirname "$KERNEL_DIR")"
+OUT_DIR="$KERNEL_DIR/out"
+AK3_DIR="$BASE_DIR/AnyKernel3"
+JOBS="$(nproc)"
+PACKAGE=1
+[[ "${1:-}" == "--build-only" ]] && PACKAGE=0
+
+export ARCH=arm64
+export SUBARCH=arm64
+
+# Preflight: fail before touching anything if a prerequisite is missing.
+for tool in make clang ld.lld llvm-ar bc flex bison zip git; do
+    command -v "$tool" >/dev/null 2>&1 || {
+        echo "Missing tool: $tool" >&2
+        echo "Ubuntu: sudo apt install -y git clang lld llvm bc flex bison libelf-dev pahole build-essential zip" >&2
+        exit 1
+    }
+done
+
+cd "$KERNEL_DIR"
+make O="$OUT_DIR" ARCH=arm64 LLVM=1 munch_defconfig
+make O="$OUT_DIR" ARCH=arm64 LLVM=1 -j"$JOBS" Image dtbs modules
+
+IMG="$OUT_DIR/arch/arm64/boot/Image"
+DTB="$OUT_DIR/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dtb"
+DTBO="$OUT_DIR/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch-overlay.dtbo"
+for f in "$IMG" "$DTB" "$DTBO"; do
+    [[ -f "$f" ]] || { echo "Build output missing: $f" >&2; exit 1; }
+done
+echo "Build done: $IMG"
+
+[[ "$PACKAGE" == 1 ]] || exit 0
+
+if [[ ! -d "$AK3_DIR" ]]; then
+    echo "AnyKernel3 not found at $AK3_DIR, cloning..."
+    git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git "$AK3_DIR"
+fi
+
+# Point AnyKernel3 at munch and stage the build outputs.
+sed -i "s/^devicename=.*/devicename=munch/" "$AK3_DIR/anykernel.sh"
+rm -f "$AK3_DIR"/MUNCH-*
+cp "$IMG" "$AK3_DIR/MUNCH-Image"
+cp "$DTB" "$AK3_DIR/MUNCH-dtb"
+if command -v mkdtboimg.py >/dev/null 2>&1; then
+    mkdtboimg.py create "$AK3_DIR/MUNCH-dtbo.img" "$DTBO"
+else
+    echo "WARNING: mkdtboimg.py not found, packing raw .dtbo as MUNCH-dtbo.img" >&2
+    cp "$DTBO" "$AK3_DIR/MUNCH-dtbo.img"
+fi
+
+ZIP_NAME="munch-7.4.0-rc3-$(date "+%Y%m%d-%H%M%S").zip"
+cd "$AK3_DIR"
+zip -r9 "$OUT_DIR/$ZIP_NAME" META-INF tools MUNCH-* anykernel.sh >/dev/null
+echo "Flashable zip: $OUT_DIR/$ZIP_NAME"
+echo "Note: boot is unproven. Test with fastboot boot before flashing."
