@@ -99,6 +99,13 @@ static int tfa987x_digital_mute(struct snd_soc_dai *codec_dai, int mute, int str
 	return 0;
 }
 
+static const struct snd_kcontrol_new tfa987x_controls[] = {
+	/* Raw TDMSPKG field; vendor configurations set it per use case */
+	SOC_SINGLE("TDM Gain", TFA987X_TDM_CFG8, 6, 15, 0),
+	/* The chip's default is the maximum here */
+	SOC_SINGLE("Amp Gain", TFA987X_AMP_CFG, 5, 182, 0),
+};
+
 static const struct snd_soc_dapm_widget tfa987x_dapm_widgets[] = {
 	SND_SOC_DAPM_OUTPUT("Speaker"),
 	SND_SOC_DAPM_OUT_DRV_E("PWUP", TFA987X_SYS_CTRL0, 0, 1, NULL, 0, NULL, 0),
@@ -110,6 +117,8 @@ static const struct snd_soc_dapm_route tfa987x_dapm_routes[] = {
 };
 
 static const struct snd_soc_component_driver tfa987x_component = {
+	.controls		= tfa987x_controls,
+	.num_controls		= ARRAY_SIZE(tfa987x_controls),
 	.dapm_widgets		= tfa987x_dapm_widgets,
 	.num_dapm_widgets	= ARRAY_SIZE(tfa987x_dapm_widgets),
 	.dapm_routes		= tfa987x_dapm_routes,
@@ -145,7 +154,8 @@ static const struct regmap_config tfa987x_regmap_config = {
 
 static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
 {
-	u32 mcc, dcvof, dcvos, dctrip, dctrip2 = 0;
+	u32 mcc = 0, dcvof = 0, dcvos = 0, dctrip = 0, dctrip2 = 0;
+	bool configured = false;
 	int i;
 	u32 *dest[] = { &mcc, &dcvof, &dcvos, &dctrip, &dctrip2 };
 	const char *props[] = { "max-coil-current",
@@ -157,7 +167,13 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
 		ret = of_property_read_u32(dev->of_node, props[i], dest[i]);
 		if (ret < 0 && ret != -EINVAL)
 			return false;
+		if (!ret)
+			configured = true;
 	}
+
+	/* No boost configuration: leave the DC-DC converter off */
+	if (!configured)
+		return false;
 
 	if (!FIELD_FIT(TFA987X_DCDC_CTRL0_MCC_MSK, mcc) ||
 	    !FIELD_FIT(TFA987X_DCDC_CTRL4_DCTRIP_MSK, dctrip) ||
@@ -191,7 +207,7 @@ static bool tfa987x_setup_dcdc(struct device *dev, struct regmap *rmap, u16 rev)
 					FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOF_MSK, dcvof));
 
 		if (dcvos)
-			regmap_update_bits(rmap, TFA987X_DCDC_CTRL0,
+			regmap_update_bits(rmap, TFA987X_DCDC_CTRL6,
 					TFA9874_DCDC_CTRL6_DCVOS_MSK,
 					FIELD_PREP(TFA9874_DCDC_CTRL6_DCVOS_MSK, dcvos));
 		break;
