@@ -776,7 +776,9 @@ static int cam_enum_frame_size(struct v4l2_subdev *sd,
 	return 0;
 }
 
-static int cam_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *state,
+static int cam_set_fmt(struct v4l2_subdev *sd,
+		       const struct v4l2_subdev_client_info *ci,
+		       struct v4l2_subdev_state *state,
 		       struct v4l2_subdev_format *fmt)
 {
 	struct munch_cam *cam = to_munch_cam(sd);
@@ -823,6 +825,7 @@ static int cam_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *state,
 }
 
 static int cam_get_selection(struct v4l2_subdev *sd,
+			     const struct v4l2_subdev_client_info *ci,
 			     struct v4l2_subdev_state *state,
 			     struct v4l2_subdev_selection *sel)
 {
@@ -857,7 +860,7 @@ static int cam_init_state(struct v4l2_subdev *sd,
 		},
 	};
 
-	return cam_set_fmt(sd, state, &fmt);
+	return cam_set_fmt(sd, NULL, state, &fmt);
 }
 
 static int cam_enable_streams(struct v4l2_subdev *sd,
