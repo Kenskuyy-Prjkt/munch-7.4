@@ -105,6 +105,12 @@ irqreturn_t iris_hfi_isr_handler(int irq, void *data)
 		return IRQ_NONE;
 
 	mutex_lock(&core->lock);
+	/* powered off since the interrupt came: the registers would hang the CPU */
+	if (!core->hw_on) {
+		mutex_unlock(&core->lock);
+		enable_irq(irq);
+		return IRQ_HANDLED;
+	}
 	pm_runtime_mark_last_busy(core->dev);
 	iris_vpu_clear_interrupt(core);
 	mutex_unlock(&core->lock);
@@ -121,6 +127,9 @@ irqreturn_t iris_hfi_isr_handler(int irq, void *data)
 int iris_hfi_pm_suspend(struct iris_core *core)
 {
 	int ret;
+
+	if (!core->hw_on)
+		return 0;
 
 	ret = iris_vpu_prepare_pc(core);
 	if (ret) {
@@ -148,6 +157,9 @@ int iris_hfi_pm_resume(struct iris_core *core)
 	const struct vpu_ops *vpu_ops = core->iris_platform_data->vpu_ops;
 	const struct iris_hfi_sys_ops *ops = core->hfi_sys_ops;
 	int ret;
+
+	if (core->hw_on)
+		return 0;
 
 	ret = iris_vpu_power_on(core);
 	if (ret)

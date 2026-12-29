@@ -270,8 +270,16 @@ static void iris_sys_error_handler(struct work_struct *work)
 	struct iris_core *core =
 			container_of(work, struct iris_core, sys_error_handler.work);
 
+	/* like in iris_open(): runtime PM has to know that the hardware is on */
+	if (pm_runtime_resume_and_get(core->dev) < 0)
+		return;
+
 	iris_core_deinit(core);
-	iris_core_init(core);
+	if (iris_core_init(core))
+		dev_err(core->dev, "failed to restart the firmware\n");
+
+	pm_runtime_mark_last_busy(core->dev);
+	pm_runtime_put_autosuspend(core->dev);
 }
 
 static int iris_probe(struct platform_device *pdev)

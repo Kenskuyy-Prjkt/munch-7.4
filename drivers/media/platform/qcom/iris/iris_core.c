@@ -21,7 +21,7 @@ void iris_core_deinit(struct iris_core *core)
 	if (core->state != IRIS_CORE_DEINIT) {
 		iris_fw_unload(core);
 
-		if (!ret)
+		if (core->hw_on)
 			iris_vpu_power_off(core);
 
 		iris_hfi_queues_deinit(core);
@@ -60,8 +60,10 @@ int iris_core_init(struct iris_core *core)
 		ret = 0;
 		goto exit;
 	} else if (core->state == IRIS_CORE_ERROR) {
-		ret = -EINVAL;
-		goto error;
+		/* still powered with the old firmware, has to be shut down first */
+		schedule_delayed_work(&core->sys_error_handler, 0);
+		ret = -EAGAIN;
+		goto exit;
 	}
 
 	core->state = IRIS_CORE_INIT;
