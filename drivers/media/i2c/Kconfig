@@ -407,6 +407,17 @@ config VIDEO_MT9V111
 	  To compile this driver as a module, choose M here: the
 	  module will be called mt9v111.
 
+config VIDEO_MUNCH_CAMERA
+	tristate "Xiaomi POCO F4 camera sensors"
+	depends on COMMON_CLK && I2C
+	help
+	  Front (IMX596), macro (GC02M1) and main (OV64B40 or IMX582) camera
+	  sensors of the Xiaomi POCO F4 (munch). Their register tables are
+	  loaded as firmware.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called munch-camera.
+
 config VIDEO_OG01A1B
 	tristate "OmniVision OG01A1B sensor support"
 	select V4L2_CCI_I2C
