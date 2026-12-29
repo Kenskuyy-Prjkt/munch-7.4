@@ -301,7 +301,9 @@ static int ft8756_input_dev_config(struct ft8756_ts *ts)
 		return -ENOMEM;
 
 	/* Set input device properties */
-	ts->input->name = "Focaltech FT8756 Touchscreen";
+	ts->input->name = spi_get_device_id(to_spi_device(dev))->driver_data ?
+			  "FocalTech FT3658U Touchscreen" :
+			  "Focaltech FT8756 Touchscreen";
 	ts->input->dev.parent = dev;
 
 	/* Set absolute parameters for touch events */
@@ -669,6 +671,8 @@ static const struct attribute_group ft8756_attr_group = {
 
 static const struct spi_device_id ft8756_spi_ids[] = {
 	{ "ft8756-spi", 0 },
+	/* POCO F4 (munch): same SPI protocol, reports chip ID 0x5652 */
+	{ "ft3658u-spi", 1 },
 	{ },
 };
 MODULE_DEVICE_TABLE(spi, ft8756_spi_ids);

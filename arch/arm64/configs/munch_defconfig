@@ -2455,9 +2455,9 @@ CONFIG_LOCALVERSION_AUTO=n
 CONFIG_BPF_JIT_ALWAYS_ON=y
 
 # Touchscreen: Focaltech FT3658U on SPI (reset tlmm 33, irq tlmm 39,
-# falling edge). Fitted chip proven by E404 munch_defconfig; clean-room
-# driver in drivers/input/touchscreen/ft3658u.c.
-CONFIG_TOUCHSCREEN_FT3658U=y
+# falling edge), driven by the mainline ft8756 driver with the
+# ft3658u-spi device ID (device-proven in the nura-munch port).
+CONFIG_TOUCHSCREEN_FT8756=y
 
 # Haptic: Awinic AW8697, same node as alioth (i2c 0x5a).
 CONFIG_INPUT_AW8697=m
