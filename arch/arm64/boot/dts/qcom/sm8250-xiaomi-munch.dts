@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
 /*
  * Copyright (c) 2025 Vitalii Skorkin <nikroks@mainlining.org>
+ *
+ * Xiaomi POCO F4 (munch). Derived from the POCO F3 (alioth) DTS above;
+ * every munch-specific value is taken from munch's stock device tree.
+ * Values adapted from the nura-munch postmarketOS port (its
+ * docs/HARDWARE.md records each value's stock source) for the
+ * Android 7.4 kernel; Android-specific nodes are kept below.
  */
 
 /dts-v1/;
@@ -30,62 +36,43 @@
 
 / {
 
-	model = "Xiaomi POCO F4";
+	model = "xiaomi-munch";
 	compatible = "xiaomi,munch", "qcom,sm8250";
 	chassis-type = "handset";
 
 	/* required for bootloader to select correct board */
 	qcom,msm-id = <QCOM_ID_SM8250 0x20001>; /* SM8250 v2.1 */
-	qcom,board-id = <50 0>;
+	qcom,board-id = <50 0>; /* stock: 0x32 */
 
 	aliases {
 		serial0 = &uart6;
 	};
 
-	chosen {
-		#address-cells = <2>;
-		#size-cells = <2>;
-		ranges;
+	/*
+	 * SDX55 modem handshake lines, same pins as stock qcom,mdm0.
+	 * Compatibles as in the alioth port's driver patch (0007).
+	 */
+	modem-ctrl {
+		compatible = "xiaomi,alioth-modem-ctrl";
+		ap2mdm-status-gpios = <&tlmm 56 GPIO_ACTIVE_HIGH>;
+		ap2mdm-errfatal-gpios = <&tlmm 57 GPIO_ACTIVE_HIGH>;
+		mdm2ap-status-gpios = <&tlmm 3 GPIO_ACTIVE_HIGH>;
+		mdm2ap-errfatal-gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
 	};
 
-	wcd938x: audio-codec {
-		compatible = "qcom,wcd9380-codec";
-
-		pinctrl-0 = <&wcd_reset_n_default>;
-		pinctrl-names = "default";
-
-		reset-gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
-
-		vdd-buck-supply = <&vreg_s4a_1p8>;
-		vdd-rxtx-supply = <&vreg_s4a_1p8>;
-		vdd-io-supply = <&vreg_s4a_1p8>;
-		vdd-mic-bias-supply = <&vreg_bob>;
-
-		qcom,micbias1-microvolt = <2750000>;
-		qcom,micbias2-microvolt = <2750000>;
-		qcom,micbias3-microvolt = <2750000>;
-		qcom,micbias4-microvolt = <2750000>;
-		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
-		qcom,rx-device = <&wcd_rx>;
-		qcom,tx-device = <&wcd_tx>;
-
-		#sound-dai-cells = <1>;
-	};
-
-	battery: battery {
-		compatible = "simple-battery";
-		charge-full-design-microamp-hours = <4500000>;
-		energy-full-design-microwatt-hours = <17325000>;
-		voltage-min-design-microvolt = <3400000>;
-		voltage-max-design-microvolt = <4450000>;
-		charge-term-current-microamp = <220000>;
-	};
-
+	/*
+	 * Fingerprint is multi-sourced: Goodix (L13A 3.0 V) or FPC1020
+	 * (L5C 1.8 V), same IRQ/reset pins. The sensor SPI controller
+	 * belongs to the secure world and must stay disabled here.
+	 * Android HAL selects the fitted vendor at runtime.
+	 */
 	fingerprint {
 		compatible = "goodix,fingerprint";
 		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
 		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
-		fp_vdd_vreg-supply = <&vreg_l13a_3p3>;
+		fp_vdd_vreg-supply = <&vreg_l13a_3p0>;
+		pinctrl-0 = <&fingerprint_default>;
+		pinctrl-names = "default";
 	};
 
 	fingerprint_fpc {
@@ -95,13 +82,69 @@
 		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
 		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
 		fp_vdd_vreg-supply = <&vreg_l5c_1p8>;
+		pinctrl-0 = <&fingerprint_default>;
+		pinctrl-names = "default";
 	};
 
-	battery_id: battery-id {
-		compatible = "maxim,ds28e16";
-		onewire-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
-		pinctrl-0 = <&battery_id_default>;
+	/* Switches the top amp between the top speaker and the earpiece */
+	earpiece_switch: earpiece-switch {
+		compatible = "simple-audio-mux";
+		mux-gpios = <&tlmm 127 GPIO_ACTIVE_HIGH>;
+		state-labels = "Speaker", "Earpiece";
+		pinctrl-0 = <&earpiece_switch_default>;
 		pinctrl-names = "default";
+		sound-name-prefix = "Top Output";
+	};
+
+	/*
+	 * WCD938x: stock split codec on SoundWire. The phone's microphones
+	 * are analog: main (bottom) on ADC1 / MIC BIAS1, top on ADC4.
+	 * Reset, supplies and 2.75 V mic biases as stock.
+	 */
+	wcd938x: audio-codec {
+		compatible = "qcom,wcd9385-codec";
+
+		pinctrl-0 = <&wcd_default>;
+		pinctrl-names = "default";
+
+		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+		qcom,mbhc-headset-vthreshold-microvolt = <2600000>;
+		qcom,mbhc-headphone-vthreshold-microvolt = <75000>;
+		qcom,micbias1-microvolt = <2750000>;
+		qcom,micbias2-microvolt = <2750000>;
+		qcom,micbias3-microvolt = <2750000>;
+		qcom,micbias4-microvolt = <2750000>;
+		qcom,rx-device = <&wcd_rx>;
+		qcom,tx-device = <&wcd_tx>;
+
+		reset-gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
+
+		vdd-buck-supply = <&vreg_s4a_1p8>;
+		vdd-rxtx-supply = <&vreg_s4a_1p8>;
+		vdd-io-supply = <&vreg_s4a_1p8>;
+		vdd-mic-bias-supply = <&vreg_bob>;
+
+		#sound-dai-cells = <1>;
+	};
+
+	chosen {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+	};
+
+	battery: battery {
+		compatible = "simple-battery";
+		charge-full-design-microamp-hours = <4500000>;
+		voltage-min-design-microvolt = <3400000>;
+		/*
+		 * Stock fv-max is 4.48 V, but only with the external charge
+		 * pumps (FFC). For PM8150B buck charging stock uses
+		 * non-fcc-fv-max = 4.45 V: stay there.
+		 */
+		voltage-max-design-microvolt = <4450000>;
+		energy-full-design-microwatt-hours = <17325000>;
+		charge-term-current-microamp = <220000>;
 	};
 
 	gpio_keys: gpio-keys {
@@ -125,6 +168,31 @@
 		regulator-name = "vph_pwr";
 		regulator-min-microvolt = <3700000>;
 		regulator-max-microvolt = <3700000>;
+	};
+
+	/* main camera: analogue supply and, on the IMX582 module, a second one */
+	vreg_cam_main_2p9: cam-main-2p9-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_cam_main_2p9";
+		regulator-min-microvolt = <2900000>;
+		regulator-max-microvolt = <2900000>;
+		gpio = <&tlmm 13 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-0 = <&cam_main_2p9_default>;
+		pinctrl-names = "default";
+		vin-supply = <&vph_pwr>;
+	};
+
+	vreg_cam_main_1p8: cam-main-1p8-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_cam_main_1p8";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		gpio = <&tlmm 22 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-0 = <&cam_main_1p8_default>;
+		pinctrl-names = "default";
+		vin-supply = <&vph_pwr>;
 	};
 
 	/* S6c is really ebi.lvl but it's there for supply map completeness sake. */
@@ -229,6 +297,7 @@
 			no-map;
 		};
 
+		/* keeps the kernel log over a forced reboot, see /sys/fs/pstore */
 		ramoops@b0000000 {
 			compatible = "ramoops";
 			reg = <0x0 0xb0000000 0x0 0x400000>;
@@ -248,6 +317,35 @@
 &adsp {
 	firmware-name = "qcom/sm8250/xiaomi/munch/adsp.mbn";
 	status = "okay";
+
+	glink-edge {
+		apr {
+			/* voice services: the sound of calls */
+			service@9 {
+				compatible = "qcom,q6mvm";
+				reg = <APR_SVC_ADSP_MVM>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+
+				voice {
+					compatible = "qcom,q6voice";
+					/* the audio PD's, as for q6asm */
+					iommus = <&apps_smmu 0x1801 0x0>;
+				};
+			};
+
+			service@a {
+				compatible = "qcom,q6cvs";
+				reg = <APR_SVC_ADSP_CVS>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+			};
+
+			service@b {
+				compatible = "qcom,q6cvp";
+				reg = <APR_SVC_ADSP_CVP>;
+				qcom,protection-domain = "avs/audio", "msm/adsp/audio_pd";
+			};
+		};
+	};
 };
 
 &apps_rsc {
@@ -325,6 +423,14 @@
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
+		/* only the macro camera's I/O here */
+		vreg_l7a_1p8: ldo7 {
+			regulator-name = "vreg_l7a_1p8";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+		};
+
 		vreg_l9a_1p2: ldo9 {
 			regulator-name = "vreg_l9a_1p2";
 			regulator-min-microvolt = <1200000>;
@@ -339,10 +445,11 @@
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
-		vreg_l13a_3p3: ldo13 {
-			regulator-name = "vreg_l13a_3p3";
-			regulator-min-microvolt = <3304000>;
-			regulator-max-microvolt = <3304000>;
+		/* fingerprint (Goodix) vdd, TZ-owned: stock 3.0 V fixed */
+		vreg_l13a_3p0: ldo13 {
+			regulator-name = "vreg_l13a_3p0";
+			regulator-min-microvolt = <3000000>;
+			regulator-max-microvolt = <3000000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
@@ -445,15 +552,17 @@
 
 		vreg_l3c_1p2: ldo3 {
 			regulator-name = "vreg_l3c_1p2";
-			regulator-min-microvolt = <1200000>;
-			regulator-max-microvolt = <1200000>;
+			/* only the ultra-wide camera; 1.21 V in stock, 8 mV steps */
+			regulator-min-microvolt = <1208000>;
+			regulator-max-microvolt = <1208000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
+		/* fingerprint (FPC) vdd, TZ-owned: stock 1.8 V fixed */
 		vreg_l5c_1p8: ldo5 {
 			regulator-name = "vreg_l5c_1p8";
 			regulator-min-microvolt = <1800000>;
-			regulator-max-microvolt = <2800000>;
+			regulator-max-microvolt = <1800000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
 
@@ -503,6 +612,203 @@
 	};
 };
 
+&camcc {
+	status = "okay";
+};
+
+&camss {
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+
+	status = "okay";
+
+	/* the port number is the CSIPHY's */
+	ports {
+		port@0 {
+			csiphy0_ep: endpoint {
+				clock-lanes = <7>;
+				data-lanes = <0>;
+				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+				remote-endpoint = <&cam_macro_ep>;
+			};
+		};
+
+		port@1 {
+			csiphy1_ep: endpoint {
+				data-lanes = <0 1 2>;
+				bus-type = <MEDIA_BUS_TYPE_CSI2_CPHY>;
+				remote-endpoint = <&cam_main_ep>;
+			};
+		};
+
+		port@2 {
+			csiphy2_ep: endpoint {
+				clock-lanes = <7>;
+				data-lanes = <0 1 2 3>;
+				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+				remote-endpoint = <&cam_ultra_ep>;
+			};
+		};
+
+		port@4 {
+			csiphy4_ep: endpoint {
+				clock-lanes = <7>;
+				data-lanes = <0 1 2 3>;
+				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
+				remote-endpoint = <&cam_front_ep>;
+			};
+		};
+	};
+};
+
+&cci0 {
+	status = "okay";
+};
+
+&cci0_i2c0 {
+	clock-frequency = <400000>;
+
+	/*
+	 * main: OV64B40 (Sunny module, C-PHY). Phones with the Ofilm module
+	 * have an IMX582 on 4 D-PHY lanes: the driver finds it, but the link
+	 * below is for the OV64B40.
+	 */
+	camera@10 {
+		compatible = "xiaomi,munch-main-camera";
+		reg = <0x10>;
+
+		clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 93 GPIO_ACTIVE_LOW>;
+
+		avdd-supply = <&vreg_cam_main_2p9>;
+		avdd18-supply = <&vreg_cam_main_1p8>;
+		dvdd-supply = <&vreg_l2p>;
+		dovdd-supply = <&vreg_l6p>;
+		vaf-supply = <&vreg_l7p>;
+
+		pinctrl-0 = <&cam_main_default>;
+		pinctrl-names = "default";
+
+		orientation = <1>; /* back */
+		rotation = <270>;
+
+		port {
+			cam_main_ep: endpoint {
+				data-lanes = <1 2 3>;
+				remote-endpoint = <&csiphy1_ep>;
+			};
+		};
+	};
+};
+
+&cci0_i2c1 {
+	clock-frequency = <400000>;
+
+	/* macro: GC02M1 */
+	camera@37 {
+		compatible = "xiaomi,munch-macro-camera";
+		reg = <0x37>;
+
+		clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 92 GPIO_ACTIVE_LOW>;
+
+		avdd-supply = <&vreg_l4p>;
+		dovdd-supply = <&vreg_l7a_1p8>;
+
+		pinctrl-0 = <&cam_macro_default>;
+		pinctrl-names = "default";
+
+		orientation = <1>; /* back */
+		rotation = <270>;
+
+		port {
+			cam_macro_ep: endpoint {
+				data-lanes = <1>;
+				remote-endpoint = <&csiphy0_ep>;
+			};
+		};
+	};
+};
+
+&cci1 {
+	status = "okay";
+};
+
+&cci1_i2c0 {
+	clock-frequency = <400000>;
+
+	/* ultra-wide */
+	camera@36 {
+		compatible = "ovti,ov8856";
+		reg = <0x36>;
+
+		clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		clock-names = "xvclk";
+		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 78 GPIO_ACTIVE_LOW>;
+
+		avdd-supply = <&vreg_l3p>;
+		dovdd-supply = <&vreg_l6p>;
+		dvdd-supply = <&vreg_l3c_1p2>;
+
+		pinctrl-0 = <&cam_ultra_default>;
+		pinctrl-names = "default";
+
+		orientation = <1>; /* back */
+		rotation = <270>;
+
+		port {
+			cam_ultra_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				link-frequencies = /bits/ 64
+					<360000000 180000000>;
+				remote-endpoint = <&csiphy2_ep>;
+			};
+		};
+	};
+};
+
+&cci1_i2c1 {
+	clock-frequency = <400000>;
+
+	/* front: IMX596 */
+	camera@10 {
+		compatible = "xiaomi,munch-front-camera";
+		reg = <0x10>;
+
+		clocks = <&camcc CAM_CC_MCLK3_CLK>;
+		assigned-clocks = <&camcc CAM_CC_MCLK3_CLK>;
+		assigned-clock-rates = <19200000>;
+
+		reset-gpios = <&tlmm 109 GPIO_ACTIVE_LOW>;
+
+		avdd-supply = <&vreg_l5p>;
+		dovdd-supply = <&vreg_l6p>;
+		dvdd-supply = <&vreg_l1p>;
+
+		pinctrl-0 = <&cam_front_default>;
+		pinctrl-names = "default";
+
+		orientation = <0>; /* front */
+		rotation = <90>;
+
+		port {
+			cam_front_ep: endpoint {
+				data-lanes = <1 2 3 4>;
+				remote-endpoint = <&csiphy4_ep>;
+			};
+		};
+	};
+};
+
 &cdsp {
 	firmware-name = "qcom/sm8250/xiaomi/munch/cdsp.mbn";
 	status = "okay";
@@ -514,190 +820,6 @@
 		opp-hz = /bits/ 64 <3187200000>;
 		opp-peak-kBps = <8368000 51609600>;
 	};
-};
-
-&camcc {
-	status = "okay";
-};
-
-&camss {
-	vdda-phy-supply = <&vreg_l5a_0p88>;
-	vdda-pll-supply = <&vreg_l9a_1p2>;
-
-	status = "okay";
-
-	ports {
-		port@0 {
-			csiphy0_ep: endpoint {
-				clock-lanes = <7>;
-				data-lanes = <0 1>;
-				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
-							};
-		};
-
-		port@1 {
-			csiphy1_ep: endpoint {
-				clock-lanes = <7>;
-				data-lanes = <0 1 2 3>;
-				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
-				remote-endpoint = <&cam_imx582_ep>;
-			};
-		};
-
-		port@2 {
-			csiphy2_ep: endpoint {
-				clock-lanes = <7>;
-				data-lanes = <0 1 2 3>;
-				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
-				remote-endpoint = <&cam_ov8856_ep>;
-			};
-		};
-
-		port@4 {
-			csiphy4_ep: endpoint {
-				clock-lanes = <7>;
-				data-lanes = <0 1 2 3>;
-				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
-							};
-		};
-	};
-};
-
-&cci0 {
-	status = "okay";
-	vbus-supply = <&vreg_l5c_1p8>;
-};
-
-&cci0_i2c0 {
-	imx582_gt24p128e: eeprom@51 {
-		compatible = "giantec,gt24p128e",
-			     "atmel,24c128";
-		reg = <0x51>;
-		vcc-supply = <&vreg_l5c_1p8>;
-		read-only;
-	};
-
-	imx582_vcm: dw9800@c {
-		compatible = "dongwoon,dw9800";
-		reg = <0x0c>;
-
-		vin-supply = <&vreg_l5c_1p8>;
-		vdd-supply = <&vreg_l7c_2p85>;
-	};
-
-	imx582@10 {
-		compatible = "sony,imx582";
-		reg = <0x10>;
-
-		clocks = <&camcc CAM_CC_MCLK0_CLK>;
-		clock-names = "mclk";
-		clock-frequency = <19200000>;
-		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
-		assigned-clock-rates = <19200000>;
-
-		reset-gpios = <&tlmm 93 GPIO_ACTIVE_LOW>;
-
-		vio-supply = <&vreg_l5c_1p8>;
-		vana-supply = <&vreg_l7p>;
-		vdig-supply = <&vreg_l2p>;
-		custom-supply = <&vreg_l6p>;
-
-		pinctrl-names = "default";
-		pinctrl-0 = <&cam_imx582_default>;
-
-		power-domains = <&camcc TITAN_TOP_GDSC>;
-
-		orientation = <1>;
-		rotation = <270>;
-
-		lens-focus = <&imx582_vcm>;
-
-		port {
-			cam_imx582_ep: endpoint {
-				data-lanes = <1 2 3 4>;
-				link-frequencies = /bits/ 64 <597600000 357900000>;
-				remote-endpoint = <&csiphy1_ep>;
-			};
-		};
-	};
-};
-
-&cci0_i2c1 {
-	s5k5e9_eeprom: eeprom@52 {
-		compatible = "puya,p24c64f",
-			     "atmel,24c64";
-		reg = <0x52>;
-		vcc-supply = <&vreg_l5c_1p8>;
-		read-only;
-	};
-
-	s5k5e9_vcm: dw9800@c {
-		compatible = "dongwoon,dw9800";
-		reg = <0x0c>;
-
-		vin-supply = <&vreg_l5c_1p8>;
-		vdd-supply = <&vreg_l7c_2p85>;
-	};
-
-};
-
-&cci1 {
-	status = "okay";
-	vbus-supply = <&vreg_l5c_1p8>;
-};
-
-&cci1_i2c0 {
-	imx355_eeprom: eeprom@50 {
-		compatible = "giantec,gt24p64e",
-			     "atmel,24c64";
-		reg = <0x50>;
-		vcc-supply = <&vreg_l5c_1p8>;
-		read-only;
-	};
-
-	ov8856@10 {
-		compatible = "ovti,ov8856";
-		reg = <0x10>;
-
-		clocks = <&camcc CAM_CC_MCLK2_CLK>;
-		clock-names = "xvclk";
-		clock-frequency = <19200000>;
-		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
-		assigned-clock-rates = <19200000>;
-
-		reset-gpios = <&tlmm 78 GPIO_ACTIVE_LOW>;
-
-		dovdd-supply = <&vreg_l5c_1p8>;
-		avdd-supply = <&vreg_l3p>;
-		dvdd-supply = <&vreg_l3c_1p2>;
-
-		pinctrl-names = "default";
-		pinctrl-0 = <&cam_imx355_default>;
-
-		power-domains = <&camcc TITAN_TOP_GDSC>;
-
-		orientation = <1>;
-		rotation = <270>;
-
-		port {
-			cam_ov8856_ep: endpoint {
-				data-lanes = <1 2 3 4>;
-				link-frequencies = /bits/ 64 <360000000 180000000>;
-				remote-endpoint = <&csiphy2_ep>;
-			};
-		};
-	};
-};
-
-&cci1_i2c1 {
-	s5k3t2_eeprom: eeprom@51 {
-		compatible = "puya,p24c64f",
-			     "atmel,24c64";
-		reg = <0x51>;
-		vcc-supply = <&vreg_l5c_1p8>;
-		read-only;
-	};
-
 };
 
 &gmu {
@@ -734,7 +856,7 @@
 	status = "okay";
 
 	panel: panel@0 {
-		compatible = "xiaomi,munch-ams667xx01";
+		compatible = "xiaomi,munch-l11r-38-08-0a";
 		reg = <0>;
 
 		pinctrl-0 = <&sde_dsi_active &sde_te_active_sleep>;
@@ -781,66 +903,59 @@
 };
 
 &i2c3 {
-	clock-frequency = <1000000>;
+	clock-frequency = <400000>;
 	status = "okay";
 
-		cs35l41_rcv: speaker-amp@40 {
-		compatible = "cirrus,cs35l41";
-		reg = <0x40>;
-		VA-supply = <&vreg_s4a_1p8>;
-		VP-supply = <&vph_pwr>;
-		interrupt-parent = <&tlmm>;
-		interrupts = <113 IRQ_TYPE_LEVEL_LOW>;
-		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
-		cirrus,boost-type = <0>;
-		cirrus,boost-peak-milliamp = <4000>;
-		cirrus,boost-ind-nanohenry = <1000>;
-		cirrus,boost-cap-microfarad = <15>;
-		cirrus,asp-sdout-hiz = <3>;
-		cirrus,gpio2-src-select = <4>;
-		cirrus,gpio2-output-enable;
-		sound-name-prefix = "RCV";
-		#sound-dai-cells = <1>;
+	/*
+	 * Speaker amps: 2x NXP TFA9874 (rev 0x0c74), top 0x34 / bottom 0x35,
+	 * fed by TERT MI2S (top: left slot, bottom: right slot). Boost coil
+	 * current and trip levels from the stock tfa98xx.cnt device lists;
+	 * boost voltages and gain stay at the chip defaults (same voltages
+	 * as stock, gain slightly below stock). The top amp's output also
+	 * feeds the earpiece through a switch on GPIO 127 (left as is).
+	 */
+	top_spkr: speaker-amp@34 {
+		compatible = "nxp,tfa9874";
+		reg = <0x34>;
+
+		pinctrl-0 = <&spkr_top_default>;
+		pinctrl-names = "default";
+
+		sound-channel = <0>;
+		sound-name-prefix = "Top Speaker";
+		/*
+		 * No boost properties: the DC-DC converter stays off until
+		 * there is speaker protection. Stock: max-coil-current 11,
+		 * first/second-boost-trip-lvl 10/5, boost voltage 30/63.
+		 */
+
+		#sound-dai-cells = <0>;
 	};
 
-		cs35l41_lcv: speaker-amp@41 {
-		compatible = "cirrus,cs35l41";
-		reg = <0x41>;
-		VA-supply = <&vreg_s4a_1p8>;
-		VP-supply = <&vph_pwr>;
-		interrupt-parent = <&tlmm>;
-		interrupts = <112 IRQ_TYPE_LEVEL_LOW>;
-		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
-		cirrus,boost-type = <0>;
-		cirrus,boost-peak-milliamp = <4000>;
-		cirrus,boost-ind-nanohenry = <1000>;
-		cirrus,boost-cap-microfarad = <15>;
-		cirrus,asp-sdout-hiz = <3>;
-		cirrus,gpio2-src-select = <4>;
-		cirrus,gpio2-output-enable;
-		sound-name-prefix = "LCV";
-		#sound-dai-cells = <1>;
+	bottom_spkr: speaker-amp@35 {
+		compatible = "nxp,tfa9874";
+		reg = <0x35>;
+
+		pinctrl-0 = <&spkr_bottom_default>;
+		pinctrl-names = "default";
+
+		sound-channel = <1>;
+		sound-name-prefix = "Bottom Speaker";
+		/*
+		 * No boost properties: the DC-DC converter stays off until
+		 * there is speaker protection. Stock: max-coil-current 11,
+		 * first/second-boost-trip-lvl 10/5, boost voltage 30/63.
+		 */
+
+		#sound-dai-cells = <0>;
 	};
 };
 
 &i2c11 {
+	clock-frequency = <400000>;
 	status = "okay";
 
-	vibrator@5a {
-		compatible = "awinic,aw8697";
-		reg = <0x5a>;
-
-		interrupts-extended = <&tlmm 129 IRQ_TYPE_EDGE_FALLING>;
-		reset-gpios = <&tlmm 130 GPIO_ACTIVE_LOW>;
-
-		pinctrl-0 = <&aw8697_int_default>;
-		pinctrl-names = "default";
-	};
-};
-
-&i2c15 {
-	clock-frequency = <100000>;
-	status = "okay";
+	/* stock also has charge pump slaves here (bq25970 @0x66 / ln8000 @0x51) */
 
 	typec-mux@42 {
 		compatible = "fcs,fsa4480";
@@ -859,13 +974,35 @@
 	};
 };
 
-&i2c16 {
+&i2c15 {
+	clock-frequency = <400000>;
 	status = "okay";
 
-	bq27z561@55 {
+	/* stock also has the charge pump master here (bq25970 @0x66 / ln8000 @0x51) */
+
+	vibrator@5a {
+		compatible = "awinic,aw86927";
+		reg = <0x5a>;
+		interrupts-extended = <&tlmm 129 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 130 GPIO_ACTIVE_LOW>;
+		/* stock DT: vib_f0_pre = <1700> (170.0 Hz) */
+		awinic,lra-resonance-hz = <170>;
+		pinctrl-0 = <&haptics_default>;
+		pinctrl-names = "default";
+	};
+};
+
+&i2c16 {
+	clock-frequency = <400000>;
+	status = "okay";
+
+	/*
+	 * TI BQ27Z561 fuel gauge (stock: qcom,support-ext-fg). Read-only
+	 * use: no monitored-battery, so the driver never writes its NVM.
+	 */
+	fuel-gauge@55 {
 		compatible = "ti,bq27z561";
 		reg = <0x55>;
-		monitored-battery = <&battery>;
 	};
 
 	pm8008: pmic@8 {
@@ -893,11 +1030,12 @@
 
 		#thermal-sensor-cells = <0>;
 
+		/* camera rails: stock munch voltages, rounded to the 8 mV steps */
 		regulators {
 			vreg_l1p: ldo1 {
 				regulator-name = "vreg_l1p";
-				regulator-min-microvolt = <1056000>;
-				regulator-max-microvolt = <1056000>;
+				regulator-min-microvolt = <1104000>;
+				regulator-max-microvolt = <1104000>;
 			};
 
 			vreg_l2p: ldo2 {
@@ -908,8 +1046,8 @@
 
 			vreg_l3p: ldo3 {
 				regulator-name = "vreg_l3p";
-				regulator-min-microvolt = <2704000>;
-				regulator-max-microvolt = <2704000>;
+				regulator-min-microvolt = <2800000>;
+				regulator-max-microvolt = <2800000>;
 			};
 
 			vreg_l4p: ldo4 {
@@ -920,8 +1058,8 @@
 
 			vreg_l5p: ldo5 {
 				regulator-name = "vreg_l5p";
-				regulator-min-microvolt = <2800000>;
-				regulator-max-microvolt = <2800000>;
+				regulator-min-microvolt = <2904000>;
+				regulator-max-microvolt = <2904000>;
 			};
 
 			vreg_l6p: ldo6 {
@@ -933,16 +1071,10 @@
 			vreg_l7p: ldo7 {
 				regulator-name = "vreg_l7p";
 				regulator-min-microvolt = <2800000>;
-				regulator-max-microvolt = <2900000>;
+				regulator-max-microvolt = <2850000>;
 			};
 		};
 	};
-};
-
-&intc {
-	mbi-alias = <0x0 0x17a10000>;
-	mbi-ranges = <864 32>;
-	msi-controller;
 };
 
 &spi2 {
@@ -957,8 +1089,6 @@
 
 		spi-max-frequency = <19200000>;
 		power-supply = <&vph_pwr>;
-		duty-cycle = /bits/ 8 <60>;
-		led-active-low;
 	};
 };
 
@@ -1005,6 +1135,56 @@
 	status = "okay";
 };
 
+/* SDX55 modem */
+&intc {
+	/* the lines and the doorbell of qcom,pcie2_msi in the stock kernel */
+	msi-controller;
+	mbi-ranges = <864 32>;
+	mbi-alias = <0x0 0x17a10000>;
+};
+
+&pcie2 {
+	/*
+	 * The MSI receiver of the controller itself misses the interrupts that
+	 * the modem's software sends, so let the modem ring at the GIC.
+	 */
+	msi-map = <0x0 &intc 0x0 0x10000>;
+	status = "okay";
+
+	pcie@0 {
+		/*
+		 * The modem pulls WAKE# when it needs us while suspended: to
+		 * store its settings (it crashes if nobody answers), or for a
+		 * call or SMS. The PCI core looks for the GPIO on the port.
+		 */
+		wake-gpios = <&tlmm 87 GPIO_ACTIVE_LOW>;
+
+		wwan@0 {
+			compatible = "qcom,sdx55m", "pci17cb,0306";
+			reg = <0x10000 0x0 0x0 0x0 0x0>;
+
+			/* held by the MHI driver, also in system suspend */
+			power-domains = <&rpmhpd RPMHPD_CX>;
+			interconnects = <&aggre1_noc MASTER_PCIE_2 0 &mc_virt SLAVE_EBI_CH0 0>;
+			interconnect-names = "pcie-mem";
+		};
+	};
+};
+
+&pcie2_phy {
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	status = "okay";
+};
+
+&spmi_bus {
+	/* the modem's own PMIC (PMX55): only used for a manual warm reset */
+	pmic@8 {
+		compatible = "xiaomi,alioth-modem-pmic";
+		reg = <0x8 0>;
+	};
+};
+
 &pcieport0 {
 	wifi@0 {
 		compatible = "pci17cb,1101";
@@ -1020,26 +1200,6 @@
 		vddpcie0p9-supply = <&vreg_pmu_pcie_0p9>;
 		vddpcie1p8-supply = <&vreg_pmu_pcie_1p8>;
 	};
-};
-
-&pcie2 {
-	msi-parent = <&intc>;
-	pinctrl-0 = <&pcie2_default_state &mdm2ap_default &ap2mdm_default>;
-	pinctrl-names = "default";
-	status = "okay";
-
-	pcie@0 {
-		modem@0 {
-			compatible = "pci17cb,0306";
-			reg = <0x10000 0x0 0x0 0x0 0x0>;
-		};
-	};
-};
-
-&pcie2_phy {
-	vdda-phy-supply = <&vreg_l5a_0p88>;
-	vdda-pll-supply = <&vreg_l9a_1p2>;
-	status = "okay";
 };
 
 &pm8150_gpios {
@@ -1070,6 +1230,9 @@
 		data-role = "dual";
 		try-power-role = "sink";
 		self-powered;
+
+		/* PM8150B internal OTG boost (stock ext_5v_boost is disabled) */
+		vbus-supply = <&pm8150b_vbus>;
 
 		op-sink-microwatt = <33000000>;
 
@@ -1106,6 +1269,7 @@
 	};
 };
 
+/* Thermal ADC channels: alioth labels, unverified for munch. */
 &pm8150_adc {
 	channel@4c {
 		reg = <ADC5_XO_THERM_100K_PU>;
@@ -1184,15 +1348,11 @@
 	};
 };
 
-&pm8150b_fg {
-	status = "okay";
-	monitored-battery = <&battery>;
-	power-supplies = <&pm8150b_charger>, <&battery_id>;
-};
-
 &pm8150b_charger {
 	status = "okay";
 	monitored-battery = <&battery>;
+	/* TCPM port psy: lets the charger follow the PD / Type-C current */
+	power-supplies = <&pm8150b_typec>;
 };
 
 &pm8150l_flash {
@@ -1217,38 +1377,28 @@
 	status = "okay";
 };
 
-&qupv3_id_0 {
-	status = "okay";
-};
-
-&qupv3_id_1 {
-	status = "okay";
-};
-
-&qupv3_id_2 {
-	status = "okay";
-};
-
 &q6afedai {
-	dai@56 {
-		reg = <TERTIARY_TDM_RX_0>;
-		qcom,tdm-sync-mode = <0>;
-		qcom,tdm-sync-src = <1>;
-		qcom,tdm-data-out = <0>;
-		qcom,tdm-invert-sync = <1>;
-		qcom,tdm-data-delay = <1>;
-		qcom,tdm-data-align = <0>;
+	dai@20 {
+		reg = <TERTIARY_MI2S_RX>;
+		qcom,sd-lines = <1>;
+	};
+
+	dai@113 {
+		reg = <RX_CODEC_DMA_RX_0>;
+	};
+
+	dai@120 {
+		reg = <TX_CODEC_DMA_TX_3>;
 	};
 };
 
 &q6asmdai {
 	dai@0 {
-		reg = <0>;
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
 	};
 
 	dai@1 {
 		reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
-		direction = <Q6ASM_DAI_TX>;
 	};
 
 	dai@2 {
@@ -1261,7 +1411,28 @@
 	};
 };
 
+&qupv3_id_0 {
+	status = "okay";
+};
+
+&qupv3_id_1 {
+	status = "okay";
+};
+
+&qupv3_id_2 {
+	status = "okay";
+};
+
+&vamacro {
+	vdd-micb-supply = <&vreg_bob>;
+	status = "okay";
+};
+
 &rxmacro {
+	status = "okay";
+};
+
+&txmacro {
 	status = "okay";
 };
 
@@ -1281,30 +1452,40 @@
 	wcd_tx: codec@0,3 {
 		compatible = "sdw20217010d00";
 		reg = <0 3>;
+		/* stock qcom,swr-port-mapping: ADC1/2 on master port 2, ADC3/4 on 3 */
 		qcom,tx-port-mapping = <2 3 4 5>;
 	};
 };
 
-&txmacro {
+&lpass_tlmm {
 	status = "okay";
-};
-
-&vamacro {
-	qcom,dmic-sample-rate = <600000>;
 };
 
 &sound {
 	compatible = "qcom,sm8250-sndcard";
-	model = "xiaomi-munch";
-	pinctrl-names = "default";
-	pinctrl-0 = <&tert_tdm_active>;
+	model = "Xiaomi POCO F4";
 
+	/* top amp output: speaker or earpiece; bottom amp can be turned off */
+	aux-devs = <&earpiece_switch>;
+	pin-switches = "Bottom Speaker Speaker";
+
+	/*
+	 * stock qcom,audio-routing: mic inputs and their bias supplies. The
+	 * ADC outputs have to be tied to the TX macro: a dangling output counts
+	 * as in use and keeps the mic, the codec and the ADSP powered forever.
+	 */
 	audio-routing = "AMIC1", "MIC BIAS1",
+			"AMIC2", "MIC BIAS2",
+			"AMIC3", "MIC BIAS3",
+			"AMIC4", "MIC BIAS3",
 			"AMIC5", "MIC BIAS4",
 			"TX SWR_ADC0", "ADC1_OUTPUT",
 			"TX SWR_ADC1", "ADC2_OUTPUT",
 			"TX SWR_ADC2", "ADC3_OUTPUT",
 			"TX SWR_ADC3", "ADC4_OUTPUT";
+
+	pinctrl-0 = <&tert_mi2s_active>;
+	pinctrl-names = "default";
 
 	mm1-dai-link {
 		link-name = "MultiMedia1";
@@ -1339,30 +1520,46 @@
 	};
 
 	speaker-dai-link {
-		link-name = "Tertiary TDM Playback";
+		link-name = "Speaker Playback";
+
+		codec {
+			sound-dai = <&top_spkr>, <&bottom_spkr>;
+		};
 
 		cpu {
-			sound-dai = <&q6afedai TERTIARY_TDM_RX_0>;
+			sound-dai = <&q6afedai TERTIARY_MI2S_RX>;
 		};
 
 		platform {
 			sound-dai = <&q6routing>;
 		};
+	};
+
+	wcd-playback-dai-link {
+		link-name = "WCD Playback";
 
 		codec {
-			sound-dai = <&cs35l41_rcv 0>, <&cs35l41_lcv 0>;
+			sound-dai = <&wcd938x 0>, <&swr1 0>, <&rxmacro 0>;
+		};
+
+		cpu {
+			sound-dai = <&q6afedai RX_CODEC_DMA_RX_0>;
+		};
+
+		platform {
+			sound-dai = <&q6routing>;
 		};
 	};
 
 	wcd-capture-dai-link {
 		link-name = "WCD Capture";
 
-		cpu {
-			sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>;
-		};
-
 		codec {
 			sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>;
+		};
+
+		cpu {
+			sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>;
 		};
 
 		platform {
@@ -1376,40 +1573,18 @@
 	status = "okay";
 };
 
+&tert_mi2s_active {
+	data1-pins {
+		pins = "gpio137";
+		function = "mi2s2_data1";
+		drive-strength = <8>;
+		bias-disable;
+		output-high;
+	};
+};
+
 &tlmm {
 	gpio-reserved-ranges = <28 4>, <40 4>;
-
-	tert_tdm_active: tert-tdm-active-state {
-		sck-pins {
-			pins = "gpio133";
-			function = "mi2s2_sck";
-			drive-strength = <8>;
-			bias-disable;
-			output-high;
-		};
-
-		din-pins {
-			pins = "gpio134";
-			function = "mi2s2_data0";
-			drive-strength = <8>;
-			bias-disable;
-		};
-
-		ws-pins {
-			pins = "gpio135";
-			function = "mi2s2_ws";
-			drive-strength = <8>;
-			bias-disable;
-			output-high;
-		};
-
-		dout-pins {
-			pins = "gpio137";
-			function = "mi2s2_data1";
-			drive-strength = <8>;
-			bias-disable;
-		};
-	};
 
 	bt_en_state: bt-default-state {
 		bt-en-pins {
@@ -1421,38 +1596,6 @@
 		};
 	};
 
-	battery_id_default: battery-id-default-state {
-		pins = "gpio25";
-		function = "gpio";
-		drive-strength = <4>;
-		bias-pull-up;
-	};
-
-	mdm2ap_default: mdm2ap-default-state {
-		pins = "gpio1", "gpio3";
-		function = "gpio";
-		drive-strength = <8>;
-		bias-disable;
-	};
-
-	ap2mdm_default: ap2mdm-default-state {
-		status-pins {
-			pins = "gpio56";
-			function = "gpio";
-			drive-strength = <16>;
-			bias-disable;
-			output-high;
-		};
-
-		errfatal-pins {
-			pins = "gpio57";
-			function = "gpio";
-			drive-strength = <16>;
-			bias-disable;
-			output-low;
-		};
-	};
-
 	wlan_en_state: wlan-default-state {
 		wlan-en-pins {
 			pins = "gpio20";
@@ -1460,6 +1603,89 @@
 			drive-strength = <16>;
 			output-low;
 			bias-pull-up;
+		};
+	};
+
+	/* WCD938x reset: held low until the codec driver releases it */
+	wcd_default: wcd-default-state {
+		pins = "gpio32";
+		function = "gpio";
+		drive-strength = <16>;
+		output-low;
+	};
+
+	/* stock spk-sw-gpio: low = speaker, high = earpiece */
+	earpiece_switch_default: earpiece-switch-default-state {
+		pins = "gpio127";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	/* stock smartpa_*_active: reset low (running), IRQ pulled up */
+	spkr_top_default: spkr-top-default-state {
+		reset-pins {
+			pins = "gpio114";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+			output-low;
+		};
+
+		irq-pins {
+			pins = "gpio113";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+
+	spkr_bottom_default: spkr-bottom-default-state {
+		reset-pins {
+			pins = "gpio140";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+			output-low;
+		};
+
+		irq-pins {
+			pins = "gpio112";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+	};
+
+	fingerprint_default: fingerprint-default-state {
+		irq-pins {
+			pins = "gpio23";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-down;
+		};
+
+		reset-pins {
+			pins = "gpio24";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	haptics_default: haptics-default-state {
+		irq-pins {
+			pins = "gpio129";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-pull-up;
+		};
+
+		reset-pins {
+			pins = "gpio130";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
 		};
 	};
 
@@ -1505,6 +1731,84 @@
 		bias-pull-down;
 	};
 
+	cam_front_default: cam-front-default-state {
+		mclk-pins {
+			pins = "gpio97";
+			function = "cam_mclk";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio109";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	cam_macro_default: cam-macro-default-state {
+		mclk-pins {
+			pins = "gpio95";
+			function = "cam_mclk";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio92";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	cam_main_default: cam-main-default-state {
+		mclk-pins {
+			pins = "gpio94";
+			function = "cam_mclk";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio93";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
+	cam_main_1p8_default: cam-main-1p8-default-state {
+		pins = "gpio22";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_main_2p9_default: cam-main-2p9-default-state {
+		pins = "gpio13";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_ultra_default: cam-ultra-default-state {
+		mclk-pins {
+			pins = "gpio96";
+			function = "cam_mclk";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		reset-pins {
+			pins = "gpio78";
+			function = "gpio";
+			drive-strength = <2>;
+			bias-disable;
+		};
+	};
+
 	pm8008_int_default: pm8008-int-default-state {
 		pins = "gpio84";
 		function = "gpio";
@@ -1519,83 +1823,6 @@
 		bias-disable;
 	};
 
-	cam_s5k5e9_default: cam-s5k5e9-default-state {
-		rst-pins {
-			pins = "gpio92";
-			function = "gpio";
-			drive-strength = <2>;
-			bias-disable;
-		};
-
-		mclk1-pins {
-			pins = "gpio95";
-			function = "cam_mclk";
-			drive-strength = <2>;
-			bias-disable;
-		};
-	};
-
-	cam_imx355_default: cam-imx355-default-state {
-		rst-pins {
-			pins = "gpio78";
-			function = "gpio";
-			drive-strength = <2>;
-			bias-disable;
-		};
-
-		mclk2-pins {
-			pins = "gpio96";
-			function = "cam_mclk";
-			drive-strength = <2>;
-			bias-disable;
-		};
-	};
-
-	cam_imx582_default: cam-imx582-default-state {
-		rst-pins {
-			pins = "gpio93";
-			function = "gpio";
-			drive-strength = <2>;
-			bias-disable;
-		};
-
-		mclk0-pins {
-			pins = "gpio94";
-			function = "cam_mclk";
-			drive-strength = <2>;
-			bias-disable;
-		};
-	};
-
-	cam_s5k3t2_default: cam-s5k3t2-default-state {
-		rst-pins {
-			pins = "gpio109";
-			function = "gpio";
-			drive-strength = <2>;
-			bias-disable;
-		};
-
-		mclk3-pins {
-			pins = "gpio97";
-			function = "cam_mclk";
-			drive-strength = <2>;
-			bias-disable;
-		};
-	};
-
-	aw8697_int_default: aw8697-int-default-state {
-		pins = "gpio129";
-		function = "gpio";
-		drive-strength = <2>;
-		bias-pull-up;
-	};
-
-	wcd_reset_n_default: wcd-reset-n-default-state {
-		pins = "gpio32";
-		function = "gpio";
-		drive-strength = <16>;
-		bias-disable;
-	};
 };
 
 &uart6 {
