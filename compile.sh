@@ -68,19 +68,33 @@ sed -i \
     -e "s/^device\.name5=.*/device.name5=/" \
     -e "s|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|" \
     -e "s/^IS_SLOT_DEVICE=.*/IS_SLOT_DEVICE=1;/" \
+    -e "s/^do\.modules=.*/do.modules=1/" \
     "$AK3_DIR/anykernel.sh"
-rm -f "$AK3_DIR"/MUNCH-*
-cp "$IMG" "$AK3_DIR/MUNCH-Image"
-cp "$DTB" "$AK3_DIR/MUNCH-dtb"
+rm -f "$AK3_DIR"/MUNCH-* "$AK3_DIR/Image" "$AK3_DIR/dtb" "$AK3_DIR/dtbo.img"
+cp "$IMG" "$AK3_DIR/Image"
+cp "$DTB" "$AK3_DIR/dtb"
 if command -v mkdtboimg.py >/dev/null 2>&1; then
-    mkdtboimg.py create "$AK3_DIR/MUNCH-dtbo.img" "$DTBO"
+    mkdtboimg.py create "$AK3_DIR/dtbo.img" "$DTBO"
 else
-    echo "WARNING: mkdtboimg.py not found, packing raw .dtbo as MUNCH-dtbo.img" >&2
-    cp "$DTBO" "$AK3_DIR/MUNCH-dtbo.img"
+    echo "WARNING: mkdtboimg.py not found, packing raw .dtbo as dtbo.img" >&2
+    cp "$DTBO" "$AK3_DIR/dtbo.img"
 fi
+
+# Stage the modules built with this exact kernel into the zip, laid out
+# for /vendor_dlkm/lib/modules where Android loads vendor modules from.
+MOD_STAGE="$OUT_DIR/modules-staging"
+rm -rf "$MOD_STAGE" "$AK3_DIR/modules"
+make O="$OUT_DIR" ARCH=arm64 LLVM=1 modules_install \
+    INSTALL_MOD_PATH="$MOD_STAGE" INSTALL_MOD_STRIP=1 >/dev/null
+mkdir -p "$AK3_DIR/modules/vendor_dlkm/lib/modules"
+find "$MOD_STAGE" -name '*.ko' -exec cp {} "$AK3_DIR/modules/vendor_dlkm/lib/modules/" \;
+for f in modules.dep modules.alias modules.softdep modules.symbols; do
+    find "$MOD_STAGE" -name "$f" -exec cp {} "$AK3_DIR/modules/vendor_dlkm/lib/modules/" \;
+done
+echo "Modules packaged: $(find "$AK3_DIR/modules" -name '*.ko' | wc -l)"
 
 ZIP_NAME="munch-7.4.0-rc3-$(date "+%Y%m%d-%H%M%S").zip"
 cd "$AK3_DIR"
-zip -r9 "$OUT_DIR/$ZIP_NAME" META-INF tools MUNCH-* anykernel.sh >/dev/null
+zip -r9 "$OUT_DIR/$ZIP_NAME" META-INF tools Image dtb dtbo.img anykernel.sh modules >/dev/null
 echo "Flashable zip: $OUT_DIR/$ZIP_NAME"
 echo "Note: boot is unproven. Test with fastboot boot before flashing."
