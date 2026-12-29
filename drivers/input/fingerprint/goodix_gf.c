@@ -16,6 +16,7 @@
  */
 
 #include <linux/cdev.h>
+#include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/fs.h>
 #include <linux/gpio/consumer.h>
@@ -30,6 +31,7 @@
 #include <linux/slab.h>
 #include <linux/uaccess.h>
 #include <linux/wait.h>
+#include <net/netlink.h>
 
 #define GF_DEV_NAME		"goodix_fp"
 #define GF_IOC_MAGIC		'g'
@@ -51,7 +53,6 @@ struct goodix_fp {
 	struct regulator *vdd;
 	int irq;
 	bool irq_enabled;
-	struct wakeup_source *ws;
 	struct sock *nl_sk;
 };
 
@@ -177,10 +178,6 @@ static int goodix_probe(struct platform_device *pdev)
 	fp->vdd = devm_regulator_get(dev, "fp_vdd_vreg");
 	if (IS_ERR(fp->vdd))
 		return PTR_ERR(fp->vdd);
-
-	fp->ws = devm_wakeup_source_register(dev, "goodix_fp");
-	if (IS_ERR(fp->ws))
-		return PTR_ERR(fp->ws);
 
 	ret = alloc_chrdev_region(&fp->devt, 0, 1, GF_DEV_NAME);
 	if (ret)

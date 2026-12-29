@@ -16,6 +16,7 @@
  * is present, matching the E404 reset timing (low 5 ms).
  */
 
+#include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/gpio/consumer.h>
 #include <linux/interrupt.h>
@@ -43,7 +44,6 @@ struct fpc1020 {
 	bool prepared;
 	wait_queue_head_t irq_wait;
 	atomic_t irq_events;
-	struct wakeup_source *ws;
 };
 
 static int fpc_hw_reset(struct fpc1020 *fpc)
@@ -219,9 +219,6 @@ static int fpc_probe(struct platform_device *pdev)
 	irq_set_irq_wake(fpc->irq, 1);
 	fpc->irq_enabled = true;
 
-	fpc->ws = devm_wakeup_source_register(dev, "fpc_ttw");
-	if (IS_ERR(fpc->ws))
-		return PTR_ERR(fpc->ws);
 
 	fpc_hw_reset(fpc);
 	dev_info(dev, "FPC1020 fingerprint shim ready\n");
