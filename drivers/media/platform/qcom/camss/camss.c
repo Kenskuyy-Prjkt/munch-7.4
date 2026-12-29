@@ -4685,6 +4685,7 @@ static int camss_parse_endpoint_node(struct device *dev,
 				     u8 lane_base)
 {
 	struct csiphy_lanes_cfg *lncfg = &csd->interface.csi2.lane_cfg;
+	struct camss *camss = dev_get_drvdata(dev);
 	struct v4l2_mbus_config_mipi_csi2 *mipi_csi2;
 	struct v4l2_fwnode_endpoint vep = { { 0 } };
 	unsigned int i;
@@ -4694,11 +4695,10 @@ static int camss_parse_endpoint_node(struct device *dev,
 	if (ret)
 		return ret;
 
-	/*
-	 * Most SoCs support both D-PHY and C-PHY standards, but currently only
-	 * D-PHY is supported in the driver.
-	 */
-	if (vep.bus_type != V4L2_MBUS_CSI2_DPHY) {
+	/* C-PHY is only done for the CSIPHY of the SM8250 so far */
+	lncfg->cphy = vep.bus_type == V4L2_MBUS_CSI2_CPHY;
+	if (vep.bus_type != V4L2_MBUS_CSI2_DPHY &&
+	    !(lncfg->cphy && camss->res->version == CAMSS_8250)) {
 		dev_err(dev, "Unsupported bus type %d\n", vep.bus_type);
 		return -EINVAL;
 	}
