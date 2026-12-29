@@ -60,7 +60,15 @@ if [[ ! -d "$AK3_DIR" ]]; then
 fi
 
 # Point AnyKernel3 at munch and stage the build outputs.
-sed -i "s/^devicename=.*/devicename=munch/" "$AK3_DIR/anykernel.sh"
+sed -i \
+    -e "s/^device\.name1=.*/device.name1=munch/" \
+    -e "s/^device\.name2=.*/device.name2=/" \
+    -e "s/^device\.name3=.*/device.name3=/" \
+    -e "s/^device\.name4=.*/device.name4=/" \
+    -e "s/^device\.name5=.*/device.name5=/" \
+    -e "s|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|" \
+    -e "s/^IS_SLOT_DEVICE=.*/IS_SLOT_DEVICE=1;/" \
+    "$AK3_DIR/anykernel.sh"
 rm -f "$AK3_DIR"/MUNCH-*
 cp "$IMG" "$AK3_DIR/MUNCH-Image"
 cp "$DTB" "$AK3_DIR/MUNCH-dtb"
