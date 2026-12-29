@@ -21,6 +21,16 @@ PACKAGE=1
 export ARCH=arm64
 export SUBARCH=arm64
 
+# Custom clang: if ~/clang/bin/clang exists (Neutron, AOSP/Google, or any
+# other clang toolchain unpacked there), it wins over the system clang.
+# Swap the contents of ~/clang to switch toolchains.
+if [[ -x "$HOME/clang/bin/clang" ]]; then
+    export PATH="$HOME/clang/bin:$PATH"
+    echo "Using custom clang: $HOME/clang/bin/clang"
+else
+    echo "Using system clang"
+fi
+
 # Preflight: fail before touching anything if a prerequisite is missing.
 for tool in make clang ld.lld llvm-ar bc flex bison zip git; do
     command -v "$tool" >/dev/null 2>&1 || {
