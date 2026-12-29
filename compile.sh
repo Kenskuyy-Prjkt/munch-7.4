@@ -59,17 +59,39 @@ if [[ ! -d "$AK3_DIR" ]]; then
     git clone --depth 1 https://github.com/osm0sis/AnyKernel3.git "$AK3_DIR"
 fi
 
-# Point AnyKernel3 at munch and stage the build outputs.
-sed -i \
-    -e "s/^device\.name1=.*/device.name1=munch/" \
-    -e "s/^device\.name2=.*/device.name2=/" \
-    -e "s/^device\.name3=.*/device.name3=/" \
-    -e "s/^device\.name4=.*/device.name4=/" \
-    -e "s/^device\.name5=.*/device.name5=/" \
-    -e "s|^BLOCK=.*|BLOCK=/dev/block/bootdevice/by-name/boot;|" \
-    -e "s/^IS_SLOT_DEVICE=.*/IS_SLOT_DEVICE=1;/" \
-    -e "s/^do\.modules=.*/do.modules=1/" \
-    "$AK3_DIR/anykernel.sh"
+# Write the munch AnyKernel3 installer. The DTB lives in vendor_boot on
+# this device, so the kernel and DTB are written to boot first and then
+# to vendor_boot, the same two-stage mechanism the E404 reference uses.
+cat > "$AK3_DIR/anykernel.sh" <<'AK3EOF'
+# AnyKernel3 Ramdisk Mod Script
+# osm0sis @ xda-developers
+properties() { '
+kernel.string=munch mainline 7.4.0-rc3
+do.devicecheck=1
+do.modules=1
+do.systemless=0
+do.cleanup=1
+do.cleanuponabort=0
+device.name1=munch
+device.name2=munchin
+supported.versions=
+supported.patchlevels=
+'; }
+BLOCK=/dev/block/bootdevice/by-name/boot;
+IS_SLOT_DEVICE=1;
+RAMDISK_COMPRESSION=auto;
+PATCH_VBMETA_FLAG=auto;
+. tools/ak3-core.sh;
+dump_boot;
+write_boot;
+ui_print "Installing to vendor_boot partition...";
+BLOCK=/dev/block/bootdevice/by-name/vendor_boot;
+reset_ak;
+dump_boot;
+write_boot;
+AK3EOF
+
+# Stage the build outputs under the names AnyKernel3 expects.
 rm -f "$AK3_DIR"/MUNCH-* "$AK3_DIR/Image" "$AK3_DIR/dtb" "$AK3_DIR/dtbo.img"
 cp "$IMG" "$AK3_DIR/Image"
 cp "$DTB" "$AK3_DIR/dtb"
