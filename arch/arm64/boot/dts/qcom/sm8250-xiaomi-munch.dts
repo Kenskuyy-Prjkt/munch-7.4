@@ -47,7 +47,7 @@
 	firmware {
 		android {
 			compatible = "android,firmware";
-			boot_devices = "soc@0/1d84000.ufshc";
+			boot_devices = "soc/1d84000.ufshc";
 			vbmeta {
 				compatible = "android,vbmeta";
 				parts = "vbmeta,boot,system,vendor,dtbo";
@@ -58,7 +58,7 @@
 
 				vendor {
 					compatible = "android,vendor";
-					dev = "/dev/block/platform/soc@0/1d84000.ufshc/by-name/vendor";
+					dev = "/dev/block/platform/soc/1d84000.ufshc/by-name/vendor";
 					type = "ext4";
 					mnt_flags = "ro,barrier=1,discard";
 					fsmgr_flags = "wait,avb";
@@ -155,7 +155,7 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
-		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 androidboot.console=ttyMSM0 androidboot.boot_devices=soc@0/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3";
+		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 androidboot.console=ttyMSM0 androidboot.boot_devices=soc/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3";
 
 		/* cont-splash framebuffer handed over by ABL */
 		framebuffer@9c000000 {
