@@ -1947,3 +1947,39 @@
 		};
 	};
 };
+
+/* Legacy securemsm devices for the vendor qseecomd/keymaster HAL,
+ * values from the vendor kona tree via the booting 6.18 munch
+ * reference. The secapp regions live inside the removed-memory
+ * carve-out; qsecom_mem names the qseecom share of it. */
+&{/reserved-memory} {
+	qsecom_mem: memory@82400000 {
+		reg = <0x0 0x82400000 0x0 0x3a00000>;
+		no-map;
+	};
+};
+
+&soc {
+	smcinvoke@87900000 {
+		compatible = "qcom,smcinvoke";
+		reg = <0 0x87900000 0 0x2200000>;
+		reg-names = "secapp-region";
+	};
+
+	qseecom@82400000 {
+		compatible = "qcom,qseecom";
+		reg = <0 0x82400000 0 0x3a00000>;
+		reg-names = "secapp-region";
+		memory-region = <&qsecom_mem>;
+		qcom,hlos-num-ce-hw-instances = <1>;
+		qcom,hlos-ce-hw-instance = <0>;
+		qcom,qsee-ce-hw-instance = <0>;
+		qcom,disk-encrypt-pipe-pair = <2>;
+		qcom,support-fde;
+		qcom,no-clock-support;
+		qcom,fde-key-size;
+		qcom,appsbl-qseecom-support;
+		qcom,commonlib64-loaded-by-uefi;
+		qcom,qsee-reentrancy-support = <2>;
+	};
+};
