@@ -117,6 +117,7 @@ page = 4096
 header = struct.pack('>IIIIIIII', 0xd7b7ab1e, 0, 32, 32, 1, 32, page, 0)
 entry = struct.pack('>IIIIIIII', len(ov), 64, 0, 0, 0, 0, 0, 0)
 img = header + entry + ov
+img += b'\0' * (((len(img) + page - 1) // page) * page - len(img))
 img = img[:4] + struct.pack('>I', len(img)) + img[8:]
 open(sys.argv[2], 'wb').write(img)
 PYEOF

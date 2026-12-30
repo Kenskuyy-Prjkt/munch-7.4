@@ -4,7 +4,12 @@
  * Base DTB (sm8250-xiaomi-munch.dtb, board-id 0) carries the full
  * board description into vendor_boot; this overlay (board-id 0x32)
  * is packaged as our dtbo.img so ABL applies our overlay, not the
- * vendor one, on top of the mainline base. Identity only.
+ * vendor one, on top of the mainline base.
+ *
+ * The fragment is required: a root-only plugin blob gives ABL
+ * nothing to apply and the boot falls back to a black screen.
+ * Identity values match the base DTB, so applying it is a no-op
+ * apart from restoring the board identity ABL matched on.
  */
 
 /dts-v1/;
@@ -13,5 +18,14 @@
 / {
 	model = "Xiaomi POCO F4";
 	compatible = "xiaomi,munch", "qcom,sm8250";
-	qcom,board-id = <50 0>;
+	qcom,msm-id = <0x164 0x20001>;
+	qcom,board-id = <0x32 0>;
+};
+
+&{/} {
+	model = "Xiaomi POCO F4";
+	compatible = "xiaomi,munch", "qcom,sm8250";
+	qcom,msm-id = <0x164 0x20001>;
+	qcom,board-id = <0x32 0>;
+	chassis-type = "handset";
 };
