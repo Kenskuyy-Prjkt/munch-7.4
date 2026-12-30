@@ -3106,3 +3106,32 @@ subsys_initcall(qcom_scm_init);
 
 MODULE_DESCRIPTION("Qualcomm Technologies, Inc. SCM driver");
 MODULE_LICENSE("GPL v2");
+
+#ifdef CONFIG_MUNCH_QSEECOM
+/*
+ * Raw SMC entry for the legacy securemsm driver, which builds full
+ * TZ function IDs (owner/svc/cmd packed) itself. Split the ID back
+ * into the descriptor fields the normal SCM path expects. The
+ * mainline SMC path always retries on EBUSY, so no_retry only
+ * bounds the caller's own retry loop and needs no handling here.
+ */
+int qcom_scm_munch_call(u32 id, u32 info, const u64 *args, u64 *out,
+			bool no_retry)
+{
+	struct qcom_scm_desc desc = {
+		.owner = (id >> 24) & 0x3f,
+		.svc = (id >> 8) & 0xff,
+		.cmd = id & 0xff,
+		.arginfo = info,
+	};
+	struct qcom_scm_res res = {};
+	int ret;
+
+	if (!__scm)
+		return -ENODEV;
+	memcpy(desc.args, args, sizeof(desc.args));
+	ret = qcom_scm_call(__scm->dev, &desc, &res);
+	memcpy(out, res.result, sizeof(res.result));
+	return ret;
+}
+#endif
