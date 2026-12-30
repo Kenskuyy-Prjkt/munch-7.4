@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Downstream msm-4.19 drivers ported for Xiaomi munch (POCO F4)
+
+menu "Xiaomi munch downstream drivers"
+
+config MUNCH_QSEECOM
+	bool "Munch legacy ION and QSEECOM"
+	depends on ARM64 && QCOM_SCM=y && DMABUF_HEAPS_SYSTEM=y && DMABUF_HEAPS_CMA=y
+	help
+	  Legacy securemsm char device (/dev/qseecom), SMCInvoke
+	  (/dev/smcinvoke) and the legacy ION allocator (/dev/ion)
+	  that the PixelOS vendor qseecomd and keymaster HAL open.
+	  Ported from the booting munch 6.18 reference; secure
+	  playback is not included and fails closed.
+
+endmenu
