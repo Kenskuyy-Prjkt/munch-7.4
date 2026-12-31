@@ -44,8 +44,8 @@ struct mipi_dsi_msg {
 #if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
 	/** @wait_ms: delay after transmission (vendor SDE) */
 	u32 wait_ms;
-	/** @ctrl: DSI controller private pointer (vendor SDE) */
-	void *ctrl;
+	/** @ctrl: DSI controller index (vendor SDE) */
+	u32 ctrl;
 #endif
 };
 
