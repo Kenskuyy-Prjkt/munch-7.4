@@ -573,13 +573,16 @@ static void f2fs_set_bio_crypt_ctx(struct bio *bio, const struct inode *inode,
 				  gfp_t gfp_mask)
 {
 	/*
-	 * The f2fs garbage collector sets ->encrypted_page when it wants to
-	 * read/write raw data without encryption.
+	 * Garbage collection and cache I/O can move ciphertext without
+	 * an inline crypto context. Keep the metadata key off that I/O.
 	 */
-	if (!fio || (!fio->encrypted_page && !fio->is_cache))
-		fscrypt_set_bio_crypt_ctx(bio, inode,
-				(loff_t)first_idx << inode->i_blkbits,
-				gfp_mask);
+	if (fio && (fio->encrypted_page || fio->is_cache)) {
+		if (inode && fscrypt_needs_contents_encryption(inode))
+			bio_set_skip_dm_default_key(bio);
+		return;
+	}
+	fscrypt_set_bio_crypt_ctx(bio, inode,
+				  (loff_t)first_idx << inode->i_blkbits, gfp_mask);
 }
 
 static bool f2fs_crypt_mergeable_bio(struct bio *bio, const struct inode *inode,
@@ -587,11 +590,16 @@ static bool f2fs_crypt_mergeable_bio(struct bio *bio, const struct inode *inode,
 				     const struct f2fs_io_info *fio)
 {
 	/*
-	 * The f2fs garbage collector sets ->encrypted_page when it wants to
-	 * read/write raw data without encryption.
+	 * Garbage collection and cache I/O can move ciphertext without
+	 * an inline crypto context. Keep the metadata key off that I/O.
 	 */
-	if (fio && fio->encrypted_page)
-		return !bio_has_crypt_ctx(bio);
+	if (fio && (fio->encrypted_page || fio->is_cache)) {
+		bool skip = IS_ENABLED(CONFIG_DM_DEFAULT_KEY) && inode &&
+			    fscrypt_needs_contents_encryption(inode);
+
+		return !bio_has_crypt_ctx(bio) &&
+		       bio_should_skip_dm_default_key(bio) == skip;
+	}
 
 	return fscrypt_mergeable_bio(bio, inode,
 			(loff_t)next_idx << inode->i_blkbits);

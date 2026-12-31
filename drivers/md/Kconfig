@@ -315,6 +315,26 @@ config DM_CRYPT
 
 	  If unsure, say N.
 
+config DM_DEFAULT_KEY
+	tristate "Default-key target support"
+	depends on BLK_DEV_DM
+	depends on BLK_INLINE_ENCRYPTION
+	depends on FS_ENCRYPTION_INLINE_CRYPT
+	help
+	  Assign an inline encryption key to filesystem metadata and
+	  other blocks that are not already protected by file encryption.
+	  Android uses this target to mount encrypted userdata volumes.
+	  Encrypted file contents keep their own keys.
+
+	  This ensures that all blocks on-disk will be encrypted with
+	  some key, without the performance hit of file contents being
+	  encrypted twice when fscrypt (File-Based Encryption) is used.
+
+	  It is only appropriate to use dm-default-key when key
+	  configuration is tightly controlled, like it is in Android,
+	  such that all fscrypt keys are at least as hard to compromise
+	  as the default key.
+
 config DM_INLINECRYPT
 	tristate "Inline encryption target support"
 	depends on BLK_DEV_DM
