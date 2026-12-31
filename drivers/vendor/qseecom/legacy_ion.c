@@ -4,6 +4,8 @@
 #include <linux/dma-heap.h>
 #include <linux/file.h>
 #include <linux/miscdevice.h>
+#include <linux/namei.h>
+#include <linux/mnt_idmapping.h>
 #include <linux/module.h>
 #include <linux/printk.h>
 #include <linux/munch_secure.h>
@@ -131,8 +133,24 @@ static long ion_ioctl(struct file *file, unsigned int cmd, unsigned long addr)
 	}
 }
 
+static int ion_open_count;
+
+int munch_ion_open_count(void)
+{
+	return ion_open_count;
+}
+
+static int ion_open(struct inode *inode, struct file *file)
+{
+	ion_open_count++;
+	pr_err_ratelimited("ion open by %s pid %d\n", current->comm,
+			   current->pid);
+	return 0;
+}
+
 static const struct file_operations ion_fops = {
 	.owner = THIS_MODULE,
+	.open = ion_open,
 	.unlocked_ioctl = ion_ioctl,
 	.compat_ioctl = compat_ptr_ioctl,
 };
@@ -150,3 +168,45 @@ bool munch_ion_ready(void)
 	return !IS_ERR_OR_NULL(ion_dev.this_device);
 }
 #endif
+
+/*
+ * Force-create /dev/<name> from the kernel. Android's ueventd never
+ * (re)created the built-in qseecom/smcinvoke nodes on munch (opens
+ * stayed 0 through REMOVE+ADD uevents), so once userspace is up the
+ * diag work unlinks whatever stale node exists and mknods a fresh
+ * 0666 chardev with the right devno directly in the /dev tmpfs.
+ */
+int munch_force_devnode(const char *name, dev_t devno)
+{
+	struct path parent;
+	struct dentry *dentry;
+	struct inode *dir;
+	int rc;
+
+	rc = kern_path("/dev", LOOKUP_DIRECTORY, &parent);
+	if (rc)
+		return rc;
+	dir = d_inode(parent.dentry);
+	inode_lock(dir);
+	dentry = lookup_noperm(&QSTR(name), parent.dentry);
+	if (IS_ERR(dentry)) {
+		rc = PTR_ERR(dentry);
+		goto out;
+	}
+	if (d_is_positive(dentry)) {
+		rc = vfs_unlink(mnt_idmap(parent.mnt), dir, dentry, NULL);
+		if (rc) {
+			dput(dentry);
+			goto out;
+		}
+	}
+	rc = vfs_mknod(mnt_idmap(parent.mnt), dir, dentry,
+		       S_IFCHR | 0666, devno, NULL);
+	dput(dentry);
+out:
+	inode_unlock(dir);
+	path_put(&parent);
+	pr_err("force devnode /dev/%s %u:%u rc=%d\n", name,
+	       MAJOR(devno), MINOR(devno), rc);
+	return rc;
+}

@@ -376,14 +376,17 @@ struct qseecom_listener_handle {
 static struct qseecom_control qseecom;
 static int qseecom_probe_rc = -ENODEV;
 static int qseecom_open_count;
+int munch_ion_open_count(void);
+int munch_force_devnode(const char *name, dev_t devno);
 static void qseecom_diag_work(struct work_struct *work);
 static DECLARE_DELAYED_WORK(qseecom_diag_dwork, qseecom_diag_work);
 static void qseecom_diag_work(struct work_struct *work)
 {
-	pr_err("qseecom diag: probe_rc=%d state=%d version=%#x devno=%u:%u opens=%d\n",
+	pr_err("qseecom diag: probe_rc=%d state=%d version=%#x devno=%u:%u opens=%d ion_opens=%d\n",
 	       qseecom_probe_rc, atomic_read(&qseecom.qseecom_state),
 	       qseecom.qsee_version, MAJOR(qseecom.qseecom_device_no),
-	       MINOR(qseecom.qseecom_device_no), qseecom_open_count);
+	       MINOR(qseecom.qseecom_device_no), qseecom_open_count,
+	       munch_ion_open_count());
 
 	/*
 	 * The vendor driver is a vendor_dlkm module, so its add uevent
@@ -410,6 +413,7 @@ static void qseecom_diag_work(struct work_struct *work)
 		pr_err("qseecom diag: re-emitting remove+add uevent for /dev/qseecom\n");
 		kobject_uevent(&qseecom.pdev->kobj, KOBJ_REMOVE);
 		kobject_uevent(&qseecom.pdev->kobj, KOBJ_ADD);
+		munch_force_devnode(QSEECOM_DEV, qseecom.qseecom_device_no);
 		schedule_delayed_work(&qseecom_diag_dwork, 10 * HZ);
 	}
 }
