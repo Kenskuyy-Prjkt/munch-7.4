@@ -26,6 +26,7 @@
 #include <linux/dma-mapping.h>
 #include <asm/cacheflush.h>
 
+#include <linux/munch_secure.h>
 #include "scm.h"
 #include "qseecomi.h"
 #include "qtee_shmbridge.h"
@@ -171,7 +172,6 @@ static struct device *class_dev;
 static struct platform_device *smcinvoke_pdev;
 static int smcinvoke_probe_rc = -ENODEV;
 static int smcinvoke_open_count;
-int munch_force_devnode(const char *name, dev_t devno);
 static void smcinvoke_diag_work(struct work_struct *work);
 static DECLARE_DELAYED_WORK(smcinvoke_diag_dwork, smcinvoke_diag_work);
 static void smcinvoke_diag_work(struct work_struct *work)
@@ -190,7 +190,9 @@ static void smcinvoke_diag_work(struct work_struct *work)
 		pr_err("smcinvoke diag: re-emitting remove+add uevent for /dev/smcinvoke\n");
 		kobject_uevent(&class_dev->kobj, KOBJ_REMOVE);
 		kobject_uevent(&class_dev->kobj, KOBJ_ADD);
+#ifdef CONFIG_MUNCH_QSEECOM_NODE_DEBUG
 		munch_force_devnode("smcinvoke", smcinvoke_device_no);
+#endif
 		schedule_delayed_work(&smcinvoke_diag_dwork, 10 * HZ);
 	}
 }
@@ -1966,7 +1968,7 @@ out:
 
 static char *smcinvoke_devnode(const struct device *dev, umode_t *mode)
 {
-	if (mode)
+	if (IS_ENABLED(CONFIG_MUNCH_QSEECOM_NODE_DEBUG) && mode)
 		*mode = 0666;
 	return NULL;
 }

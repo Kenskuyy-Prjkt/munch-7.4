@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <linux/compat.h>
 #include <linux/dma-buf.h>
+#include <linux/atomic.h>
 #include <linux/dma-heap.h>
 #include <linux/file.h>
 #include <linux/miscdevice.h>
@@ -133,16 +134,16 @@ static long ion_ioctl(struct file *file, unsigned int cmd, unsigned long addr)
 	}
 }
 
-static int ion_open_count;
+static atomic_t ion_open_count = ATOMIC_INIT(0);
 
 int munch_ion_open_count(void)
 {
-	return ion_open_count;
+	return atomic_read(&ion_open_count);
 }
 
 static int ion_open(struct inode *inode, struct file *file)
 {
-	ion_open_count++;
+	atomic_inc(&ion_open_count);
 	pr_err_ratelimited("ion open by %s pid %d\n", current->comm,
 			   current->pid);
 	return 0;
@@ -169,6 +170,7 @@ bool munch_ion_ready(void)
 }
 #endif
 
+#ifdef CONFIG_MUNCH_QSEECOM_NODE_DEBUG
 /*
  * Force-create /dev/<name> from the kernel. Android's ueventd never
  * (re)created the built-in qseecom/smcinvoke nodes on munch (opens
@@ -210,3 +212,4 @@ out:
 	       MAJOR(devno), MINOR(devno), rc);
 	return rc;
 }
+#endif

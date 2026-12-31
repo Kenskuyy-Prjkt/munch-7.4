@@ -9,6 +9,11 @@ struct sg_table;
 struct dma_buf;
 struct device;
 
+int munch_ion_open_count(void);
+#ifdef CONFIG_MUNCH_QSEECOM_NODE_DEBUG
+int munch_force_devnode(const char *name, dev_t devno);
+#endif
+
 enum munch_vmid {
 	MUNCH_HLOS = 3,
 	MUNCH_BITSTREAM = 9,
