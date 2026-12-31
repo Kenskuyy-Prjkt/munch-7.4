@@ -40,6 +40,7 @@
 #include <linux/compat.h>
 #include "compat_qseecom.h"
 #include <linux/kthread.h>
+#include <linux/workqueue.h>
 #include <linux/cma.h>
 #include <linux/of_platform.h>
 #include "qtee_shmbridge.h"
@@ -373,6 +374,16 @@ struct qseecom_listener_handle {
 };
 
 static struct qseecom_control qseecom;
+static int qseecom_probe_rc = -ENODEV;
+static int qseecom_open_count;
+static void qseecom_diag_work(struct work_struct *work)
+{
+	pr_err("qseecom diag: probe_rc=%d state=%d version=%#x devno=%u:%u opens=%d\n",
+	       qseecom_probe_rc, atomic_read(&qseecom.qseecom_state),
+	       qseecom.qsee_version, MAJOR(qseecom.qseecom_device_no),
+	       MINOR(qseecom.qseecom_device_no), qseecom_open_count);
+}
+static DECLARE_DELAYED_WORK(qseecom_diag_dwork, qseecom_diag_work);
 
 struct qseecom_dev_handle {
 	enum qseecom_client_handle_type type;
@@ -7515,7 +7526,7 @@ static long qseecom_ioctl(struct file *file,
 	void __user *argp = (void __user *) arg;
 	bool perf_enabled = false;
 
-	pr_info_ratelimited("qseecom ioctl cmd=%#x by %s pid %d\n", cmd, current->comm, current->pid);
+	pr_err_ratelimited("qseecom ioctl cmd=%#x by %s pid %d\n", cmd, current->comm, current->pid);
 	if (!data) {
 		pr_err("Invalid/uninitialized device handle\n");
 		return -EINVAL;
@@ -8270,7 +8281,8 @@ static int qseecom_open(struct inode *inode, struct file *file)
 	int ret = 0;
 	struct qseecom_dev_handle *data;
 
-	pr_info_ratelimited("qseecom open by %s pid %d\n", current->comm, current->pid);
+	qseecom_open_count++;
+	pr_err_ratelimited("qseecom open by %s pid %d\n", current->comm, current->pid);
 	data = kzalloc(sizeof(*data), GFP_KERNEL);
 	if (!data)
 		return -ENOMEM;
@@ -9482,8 +9494,11 @@ static int qseecom_probe(struct platform_device *pdev)
 		return -EPROBE_DEFER;
 	}
 	qsee_pool = devm_qcom_tzmem_pool_new(&pdev->dev, &config);
-	if (IS_ERR(qsee_pool))
-		return PTR_ERR(qsee_pool);
+	if (IS_ERR(qsee_pool)) {
+		qseecom_probe_rc = PTR_ERR(qsee_pool);
+		dev_err(&pdev->dev, "qseecom tzmem pool failed %d\n", qseecom_probe_rc);
+		return qseecom_probe_rc;
+	}
 	rc = of_reserved_mem_device_init(&pdev->dev);
 	if (rc)
 		return dev_err_probe(&pdev->dev, rc, "missing QSEE CMA pool\n");
@@ -9504,18 +9519,22 @@ static int qseecom_probe(struct platform_device *pdev)
 		goto exit_deinit_dev;
 
 	rc = qseecom_parse_dt(pdev);
+	dev_err(&pdev->dev, "qseecom parse_dt rc=%d\n", rc);
 	if (rc)
 		goto exit_deinit_dev;
 
 	rc = qseecom_retrieve_ce_data(pdev);
+	dev_err(&pdev->dev, "qseecom retrieve_ce_data rc=%d\n", rc);
 	if (rc)
 		goto exit_deinit_dev;
 
 	rc = qseecom_init_clk();
+	dev_err(&pdev->dev, "qseecom init_clk rc=%d\n", rc);
 	if (rc)
 		goto exit_release_ce_data;
 
 	rc = qseecom_init_bus(pdev);
+	dev_err(&pdev->dev, "qseecom init_bus rc=%d\n", rc);
 	if (rc)
 		goto exit_deinit_clock;
 
@@ -9525,12 +9544,14 @@ static int qseecom_probe(struct platform_device *pdev)
 		goto exit_deinit_bus;
 
 	rc = qseecom_create_kthreads();
+	dev_err(&pdev->dev, "qseecom create_kthreads rc=%d\n", rc);
 	if (rc)
 		goto exit_deinit_bus;
 
 
 	atomic_set(&qseecom.qseecom_state, QSEECOM_STATE_READY);
-	dev_info(&pdev->dev, "QSEECOM ready, QSEE %#x\n", qseecom.qsee_version);
+	dev_err(&pdev->dev, "QSEECOM ready, QSEE %#x\n", qseecom.qsee_version);
+	qseecom_probe_rc = 0;
 	return 0;
 
 exit_deinit_bus:
@@ -9541,6 +9562,8 @@ exit_release_ce_data:
 	qseecom_release_ce_data();
 exit_deinit_dev:
 	qseecom_deinit_dev();
+	qseecom_probe_rc = rc;
+	dev_err(&pdev->dev, "qseecom probe failed rc=%d\n", rc);
 	return rc;
 }
 
@@ -9731,6 +9754,8 @@ static struct platform_driver qseecom_plat_driver = {
 
 static int qseecom_init(void)
 {
+	pr_err("qseecom driver register\n");
+	schedule_delayed_work(&qseecom_diag_dwork, 15 * HZ);
 	return platform_driver_register(&qseecom_plat_driver);
 }
 
