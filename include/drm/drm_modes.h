@@ -251,6 +251,12 @@ enum drm_mode_status {
  * For printing you can use %DRM_MODE_FMT and DRM_MODE_ARG().
  */
 struct drm_display_mode {
+#ifdef CONFIG_QCOM_SDE_DISPLAY
+	/* Downstream SDE mode private data, as in the 6.18 port. */
+	int *private;
+	u32 private_flags;
+	int vrefresh;
+#endif
 	/**
 	 * @clock:
 	 *

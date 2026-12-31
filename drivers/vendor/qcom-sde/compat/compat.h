@@ -58,3 +58,17 @@ struct drm_panel_notifier {
 #define drm_format_plane_cpp(fmt, i) (drm_format_info(fmt)->cpp[i])
 #define drm_format_horz_chroma_subsampling(fmt) (drm_format_info(fmt)->hsub)
 #define drm_format_vert_chroma_subsampling(fmt) (drm_format_info(fmt)->vsub)
+
+/* 7.4 renamed drm_atomic_state to drm_atomic_commit. */
+#define drm_atomic_state drm_atomic_commit
+#define drm_atomic_state_alloc drm_atomic_commit_alloc
+#define drm_atomic_state_clear drm_atomic_commit_clear
+#define drm_atomic_state_default_clear drm_atomic_commit_default_clear
+#define drm_atomic_state_default_release drm_atomic_commit_default_release
+#define drm_atomic_state_get drm_atomic_commit_get
+#define drm_atomic_state_init drm_atomic_commit_init
+#define drm_atomic_state_put drm_atomic_commit_put
+#define drm_atomic_get_existing_crtc_state(state, crtc) \
+	drm_atomic_get_new_crtc_state(state, crtc)
+#define drm_wait_one_vblank(dev, pipe) \
+	drm_crtc_wait_one_vblank(drm_crtc_from_index(dev, pipe))
