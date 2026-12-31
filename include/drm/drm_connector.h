@@ -2304,6 +2304,7 @@ struct drm_connector {
 	u32 hdr_avg_luminance;
 	u32 hdr_min_luminance;
 	u32 hdr_plus_app_ver;
+	u32 color_enc_fmt;
 #endif
 	/** @kdev: kernel device for sysfs attributes */
 	struct device *kdev;
