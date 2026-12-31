@@ -1950,12 +1950,18 @@
 
 /* Legacy securemsm devices for the vendor qseecomd/keymaster HAL,
  * values from the vendor kona tree via the booting 6.18 munch
- * reference. The secapp regions live inside the removed-memory
- * carve-out; qsecom_mem names the qseecom share of it. */
+ * reference. qsecom_mem is the CMA pool the driver assigns with
+ * of_reserved_mem_device_init(); it must be a shared-dma-pool like
+ * in the 6.18 base tree, a plain no-map reg node has no reserved
+ * mem ops and probe fails with -EINVAL before /dev/qseecom is
+ * created. */
 &{/reserved-memory} {
-	qsecom_mem: memory@82400000 {
-		reg = <0x0 0x82400000 0x0 0x3a00000>;
-		no-map;
+	qsecom_mem: qsecom {
+		compatible = "shared-dma-pool";
+		reusable;
+		alloc-ranges = <0 0x80000000 0 0x80000000>;
+		alignment = <0 0x400000>;
+		size = <0 0x1400000>;
 	};
 };
 
