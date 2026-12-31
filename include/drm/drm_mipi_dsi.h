@@ -41,6 +41,10 @@ struct mipi_dsi_msg {
 
 	size_t rx_len;
 	void *rx_buf;
+#if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
+	/** @wait_ms: delay after transmission (vendor SDE) */
+	u32 wait_ms;
+#endif
 };
 
 bool mipi_dsi_packet_format_is_short(u8 type);
