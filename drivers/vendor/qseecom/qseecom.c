@@ -377,6 +377,7 @@ static struct qseecom_control qseecom;
 static int qseecom_probe_rc = -ENODEV;
 static int qseecom_open_count;
 int munch_ion_open_count(void);
+int munch_force_devnode(const char *name, dev_t devno);
 static void qseecom_diag_work(struct work_struct *work);
 static DECLARE_DELAYED_WORK(qseecom_diag_dwork, qseecom_diag_work);
 static void qseecom_diag_work(struct work_struct *work)
@@ -412,6 +413,7 @@ static void qseecom_diag_work(struct work_struct *work)
 		pr_err("qseecom diag: re-emitting remove+add uevent for /dev/qseecom\n");
 		kobject_uevent(&qseecom.pdev->kobj, KOBJ_REMOVE);
 		kobject_uevent(&qseecom.pdev->kobj, KOBJ_ADD);
+		munch_force_devnode(QSEECOM_DEV, qseecom.qseecom_device_no);
 		schedule_delayed_work(&qseecom_diag_dwork, 10 * HZ);
 	}
 }

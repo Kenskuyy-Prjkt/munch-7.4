@@ -171,6 +171,7 @@ static struct device *class_dev;
 static struct platform_device *smcinvoke_pdev;
 static int smcinvoke_probe_rc = -ENODEV;
 static int smcinvoke_open_count;
+int munch_force_devnode(const char *name, dev_t devno);
 static void smcinvoke_diag_work(struct work_struct *work);
 static DECLARE_DELAYED_WORK(smcinvoke_diag_dwork, smcinvoke_diag_work);
 static void smcinvoke_diag_work(struct work_struct *work)
@@ -189,6 +190,7 @@ static void smcinvoke_diag_work(struct work_struct *work)
 		pr_err("smcinvoke diag: re-emitting remove+add uevent for /dev/smcinvoke\n");
 		kobject_uevent(&class_dev->kobj, KOBJ_REMOVE);
 		kobject_uevent(&class_dev->kobj, KOBJ_ADD);
+		munch_force_devnode("smcinvoke", smcinvoke_device_no);
 		schedule_delayed_work(&smcinvoke_diag_dwork, 10 * HZ);
 	}
 }
