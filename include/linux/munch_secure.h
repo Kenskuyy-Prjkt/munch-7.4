@@ -40,6 +40,18 @@ static inline struct sg_table *munch_pixel_sg(struct dma_buf *buf,
 	return ERR_PTR(-EOPNOTSUPP);
 }
 
+static inline bool munch_secure_domain(struct device *dev,
+				       enum munch_vmid vmid)
+{
+	return false;
+}
+
+static inline bool munch_secure_buffer(struct dma_buf *buf,
+				       enum munch_vmid vmid)
+{
+	return false;
+}
+
 static inline struct dma_buf *munch_alloc_secure(size_t size,
 						 enum munch_vmid vmid)
 {
