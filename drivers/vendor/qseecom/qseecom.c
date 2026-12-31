@@ -376,7 +376,6 @@ struct qseecom_listener_handle {
 static struct qseecom_control qseecom;
 static int qseecom_probe_rc = -ENODEV;
 static int qseecom_open_count;
-static bool qseecom_diag_reemitted;
 static void qseecom_diag_work(struct work_struct *work);
 static DECLARE_DELAYED_WORK(qseecom_diag_dwork, qseecom_diag_work);
 static void qseecom_diag_work(struct work_struct *work)
@@ -402,11 +401,14 @@ static void qseecom_diag_work(struct work_struct *work)
 	 * report the open count again: qseecomd restarts every few
 	 * seconds, so a working node shows up as opens > 0.
 	 */
-	if (!qseecom_diag_reemitted && !qseecom_open_count &&
-	    qseecom_probe_rc == 0 && qseecom.pdev &&
-	    !IS_ERR(qseecom.pdev)) {
-		qseecom_diag_reemitted = true;
-		pr_err("qseecom diag: re-emitting add uevent for /dev/qseecom\n");
+	if (!qseecom_open_count && qseecom_probe_rc == 0 &&
+	    qseecom.pdev && !IS_ERR(qseecom.pdev)) {
+		/* A lone ADD is ignored by ueventd when a stale coldboot
+		 * node already exists; REMOVE+ADD forces recreation with
+		 * vendor mode/owner/label. Repeat until an open lands.
+		 */
+		pr_err("qseecom diag: re-emitting remove+add uevent for /dev/qseecom\n");
+		kobject_uevent(&qseecom.pdev->kobj, KOBJ_REMOVE);
 		kobject_uevent(&qseecom.pdev->kobj, KOBJ_ADD);
 		schedule_delayed_work(&qseecom_diag_dwork, 10 * HZ);
 	}
@@ -9313,6 +9315,13 @@ static void qseecom_release_ce_data(void)
 	}
 }
 
+static char *qseecom_devnode(const struct device *dev, umode_t *mode)
+{
+	if (mode)
+		*mode = 0666;
+	return NULL;
+}
+
 static int qseecom_init_dev(struct platform_device *pdev)
 {
 	int rc = 0;
@@ -9325,6 +9334,8 @@ static int qseecom_init_dev(struct platform_device *pdev)
 	}
 
 	qseecom.driver_class = class_create(QSEECOM_DEV);
+	if (!IS_ERR(qseecom.driver_class))
+		qseecom.driver_class->devnode = qseecom_devnode;
 	if (IS_ERR(qseecom.driver_class)) {
 		rc = PTR_ERR(qseecom.driver_class);
 		pr_err("class_create failed %x\n", rc);
