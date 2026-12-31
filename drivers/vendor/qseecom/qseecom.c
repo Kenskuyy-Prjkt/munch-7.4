@@ -30,6 +30,7 @@
 #include <linux/scatterlist.h>
 #include <linux/regulator/consumer.h>
 #include <linux/dma-mapping.h>
+#include <linux/dma-map-ops.h>
 #include "scm.h"
 #include "qseecomi.h"
 #include <asm/cacheflush.h>
@@ -9599,6 +9600,61 @@ static void qseecom_release_memory(void *dev)
 	of_reserved_mem_device_release(dev);
 }
 
+static void qseecom_deregister_shmbridge(void *unused)
+{
+	if (qseecom.user_contig_bridge_handle)
+		qcom_tzmem_shm_bridge_delete(qseecom.user_contig_bridge_handle);
+	if (qseecom.qseecom_bridge_handle)
+		qcom_tzmem_shm_bridge_delete(qseecom.qseecom_bridge_handle);
+	if (qseecom.ta_bridge_handle)
+		qcom_tzmem_shm_bridge_delete(qseecom.ta_bridge_handle);
+	qseecom.user_contig_bridge_handle = 0;
+	qseecom.qseecom_bridge_handle = 0;
+	qseecom.ta_bridge_handle = 0;
+}
+
+static int qseecom_register_heap_shmbridge(const char *name, u64 *handle)
+{
+	struct cma *cma;
+	unsigned int i;
+	int ret;
+
+	for (i = 0; (cma = dma_contiguous_get_area_by_idx(i)); i++) {
+		if (strcmp(cma_get_name(cma), name))
+			continue;
+		ret = qcom_tzmem_shm_bridge_create(cma_get_base(cma),
+						   cma_get_size(cma), handle);
+		if (ret)
+			pr_err("failed to bridge heap %s: %d\n", name, ret);
+		return ret;
+	}
+
+	pr_warn("heap %s not found, no SHM bridge created\n", name);
+	return 0;
+}
+
+/*
+ * Clients pass buffers from these heaps to QSEE by physical address. When
+ * SHM Bridge is enabled, QSEE rejects them unless the heap is registered.
+ * This is a no-op when TZMem uses the generic mode.
+ */
+static int qseecom_register_shmbridge(void)
+{
+	int ret;
+
+	ret = qseecom_register_heap_shmbridge("qsecom_ta",
+					      &qseecom.ta_bridge_handle);
+	if (!ret)
+		ret = qseecom_register_heap_shmbridge("qsecom",
+						&qseecom.qseecom_bridge_handle);
+	if (!ret)
+		ret = qseecom_register_heap_shmbridge("user_contig",
+					&qseecom.user_contig_bridge_handle);
+	if (ret)
+		qseecom_deregister_shmbridge(NULL);
+	return ret;
+}
+
 static int qseecom_probe(struct platform_device *pdev)
 {
 	int rc;
@@ -9626,6 +9682,16 @@ static int qseecom_probe(struct platform_device *pdev)
 	if (rc)
 		return rc;
 	dev_info(&pdev->dev, "qseecom reserved mem ok\n");
+	rc = qseecom_register_shmbridge();
+	if (rc) {
+		qseecom_probe_rc = rc;
+		return dev_err_probe(&pdev->dev, rc,
+				     "failed to register SHM bridges\n");
+	}
+	rc = devm_add_action_or_reset(&pdev->dev,
+				      qseecom_deregister_shmbridge, NULL);
+	if (rc)
+		return rc;
 	rc = qseecom_init_dev(pdev);
 	if (rc) {
 		dev_err(&pdev->dev, "qseecom init_dev failed %d\n", rc);
