@@ -3030,7 +3030,7 @@ static int kgsl_setup_dma_buf(struct kgsl_device *device,
 		 * flag.
 		 */
 
-		if (PagePrivate(sg_page(s)) != priv) {
+		if (folio_test_private(page_folio(sg_page(s))) != priv) {
 			ret = -EPERM;
 			goto out;
 		}
