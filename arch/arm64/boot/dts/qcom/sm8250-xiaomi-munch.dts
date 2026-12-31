@@ -158,7 +158,7 @@
 		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 androidboot.console=ttyMSM0 androidboot.boot_devices=soc/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3 androidboot.selinux=permissive";
 
 		/* cont-splash framebuffer handed over by ABL */
-		framebuffer@9c000000 {
+		framebuffer: framebuffer@9c000000 {
 			compatible = "simple-framebuffer";
 			reg = <0x0 0x9c000000 0x0 0x800000>;
 			width = <1080>;

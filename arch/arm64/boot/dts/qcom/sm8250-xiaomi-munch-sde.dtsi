@@ -3,6 +3,7 @@
 #include <dt-bindings/clock/mdss-7nm-pll-clk.h>
 
 /* SDE owns the primary node. Keep the bootloader carveout reserved. */
+&framebuffer { status = "disabled"; };
 &mdss { status = "disabled"; };
 &mdss_mdp { status = "disabled"; };
 &mdss_dsi0 { status = "disabled"; };
