@@ -5,6 +5,7 @@
 #include <linux/file.h>
 #include <linux/miscdevice.h>
 #include <linux/module.h>
+#include <linux/printk.h>
 #include <linux/munch_secure.h>
 #include "ion.h"
 #include "msm_ion.h"
@@ -78,6 +79,8 @@ static int ion_alloc_legacy(void __user *arg)
 		}
 		goto install;
 	}
+	pr_err_ratelimited("ion alloc failed len=%zu mask=%#x flags=%#x ret=%d by %s\n",
+			   a.len, a.heap_id_mask, a.flags, ret, current->comm);
 	return ret;
 
 install:

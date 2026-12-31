@@ -7515,6 +7515,7 @@ static long qseecom_ioctl(struct file *file,
 	void __user *argp = (void __user *) arg;
 	bool perf_enabled = false;
 
+	pr_info_ratelimited("qseecom ioctl cmd=%#x by %s pid %d\n", cmd, current->comm, current->pid);
 	if (!data) {
 		pr_err("Invalid/uninitialized device handle\n");
 		return -EINVAL;
@@ -8269,6 +8270,7 @@ static int qseecom_open(struct inode *inode, struct file *file)
 	int ret = 0;
 	struct qseecom_dev_handle *data;
 
+	pr_info_ratelimited("qseecom open by %s pid %d\n", current->comm, current->pid);
 	data = kzalloc(sizeof(*data), GFP_KERNEL);
 	if (!data)
 		return -ENOMEM;
@@ -8284,8 +8286,11 @@ static int qseecom_open(struct inode *inode, struct file *file)
 				sizeof(struct sglist_info) * MAX_ION_FD,
 				&data->sglistinfo_shm.paddr,
 				&data->sglistinfo_shm);
-	if (!data->sglistinfo_ptr)
+	if (!data->sglistinfo_ptr) {
+		pr_err("qseecom open: sglist tzbuf alloc failed\n");
+		kfree(data);
 		return -ENOMEM;
+	}
 	return ret;
 }
 
@@ -9471,8 +9476,11 @@ static int qseecom_probe(struct platform_device *pdev)
 		.max_size = SZ_4M,
 	};
 
-	if (!qcom_scm_is_available())
+	dev_info(&pdev->dev, "qseecom probe start\n");
+	if (!qcom_scm_is_available()) {
+		dev_info(&pdev->dev, "qseecom probe defer: SCM unavailable\n");
 		return -EPROBE_DEFER;
+	}
 	qsee_pool = devm_qcom_tzmem_pool_new(&pdev->dev, &config);
 	if (IS_ERR(qsee_pool))
 		return PTR_ERR(qsee_pool);
@@ -9482,11 +9490,16 @@ static int qseecom_probe(struct platform_device *pdev)
 	rc = devm_add_action_or_reset(&pdev->dev, qseecom_release_memory, &pdev->dev);
 	if (rc)
 		return rc;
+	dev_info(&pdev->dev, "qseecom reserved mem ok\n");
 	rc = qseecom_init_dev(pdev);
-	if (rc)
+	if (rc) {
+		dev_err(&pdev->dev, "qseecom init_dev failed %d\n", rc);
 		return rc;
+	}
+	dev_info(&pdev->dev, "qseecom chardev created\n");
 
 	rc = qseecom_init_control();
+	dev_info(&pdev->dev, "qseecom init_control rc=%d version=%#x\n", rc, qseecom.qsee_version);
 	if (rc)
 		goto exit_deinit_dev;
 
@@ -9507,6 +9520,7 @@ static int qseecom_probe(struct platform_device *pdev)
 		goto exit_deinit_clock;
 
 	rc = qseecom_send_app_region(pdev);
+	dev_info(&pdev->dev, "qseecom send_app_region rc=%d\n", rc);
 	if (rc)
 		goto exit_deinit_bus;
 
