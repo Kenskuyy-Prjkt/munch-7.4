@@ -376,14 +376,41 @@ struct qseecom_listener_handle {
 static struct qseecom_control qseecom;
 static int qseecom_probe_rc = -ENODEV;
 static int qseecom_open_count;
+static bool qseecom_diag_reemitted;
+static void qseecom_diag_work(struct work_struct *work);
+static DECLARE_DELAYED_WORK(qseecom_diag_dwork, qseecom_diag_work);
 static void qseecom_diag_work(struct work_struct *work)
 {
 	pr_err("qseecom diag: probe_rc=%d state=%d version=%#x devno=%u:%u opens=%d\n",
 	       qseecom_probe_rc, atomic_read(&qseecom.qseecom_state),
 	       qseecom.qsee_version, MAJOR(qseecom.qseecom_device_no),
 	       MINOR(qseecom.qseecom_device_no), qseecom_open_count);
+
+	/*
+	 * The vendor driver is a vendor_dlkm module, so its add uevent
+	 * reaches ueventd after second-stage init has loaded the SELinux
+	 * policy and the vendor ueventd rules, and /dev/qseecom is
+	 * created with the vendor mode, owner and label. Built in, the
+	 * probe and its uevent happen long before that; on munch the
+	 * probe succeeds (state READY, QSEE version read back) yet
+	 * qseecomd exits within milliseconds and no open ever reaches
+	 * the fops, i.e. the node is missing or carries the wrong
+	 * permissions/label from coldboot.
+	 *
+	 * Re-emit the add uevent once userspace is up so ueventd
+	 * (re)creates the node exactly as it does for the module, then
+	 * report the open count again: qseecomd restarts every few
+	 * seconds, so a working node shows up as opens > 0.
+	 */
+	if (!qseecom_diag_reemitted && !qseecom_open_count &&
+	    qseecom_probe_rc == 0 && qseecom.pdev &&
+	    !IS_ERR(qseecom.pdev)) {
+		qseecom_diag_reemitted = true;
+		pr_err("qseecom diag: re-emitting add uevent for /dev/qseecom\n");
+		kobject_uevent(&qseecom.pdev->kobj, KOBJ_ADD);
+		schedule_delayed_work(&qseecom_diag_dwork, 10 * HZ);
+	}
 }
-static DECLARE_DELAYED_WORK(qseecom_diag_dwork, qseecom_diag_work);
 
 struct qseecom_dev_handle {
 	enum qseecom_client_handle_type type;
