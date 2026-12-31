@@ -2293,6 +2293,10 @@ struct drm_connector_cec {
 struct drm_connector {
 	/** @dev: parent DRM device */
 	struct drm_device *dev;
+#if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
+	/** @panel: panel attached to this connector (vendor SDE) */
+	struct drm_panel *panel;
+#endif
 	/** @kdev: kernel device for sysfs attributes */
 	struct device *kdev;
 	/** @attr: sysfs attributes */

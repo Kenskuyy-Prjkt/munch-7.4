@@ -896,7 +896,7 @@ disable_clk:
 	return ret ? ERR_PTR(ret) : tbl_ptr;
 }
 
-static int qcom_scm_pas_auth_and_reset(struct device *dev, u32 pas_id)
+int qcom_scm_pas_auth_and_reset(struct device *dev, u32 pas_id)
 {
 	int ret;
 	struct qcom_scm_desc desc = {
@@ -924,6 +924,7 @@ disable_clk:
 
 	return ret ? : res.result[0];
 }
+EXPORT_SYMBOL_GPL(qcom_scm_pas_auth_and_reset);
 
 static int qcom_scm_pas_prepare_and_auth_reset(struct device *dev,
 					       struct qcom_pas_context *ctx)

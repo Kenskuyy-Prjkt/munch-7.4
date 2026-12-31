@@ -65,7 +65,7 @@ int kgsl_zap_shader_load(struct device *dev, u32 pasid)
 	if (ret)
 		goto out;
 
-	ret = qcom_scm_pas_auth_and_reset(pasid);
+	ret = qcom_scm_pas_auth_and_reset(dev, pasid);
 	if (ret)
 		dev_err(dev, "Unable to authorize the zap shader: %d\n", ret);
 out:

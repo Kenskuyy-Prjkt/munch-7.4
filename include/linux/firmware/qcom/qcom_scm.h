@@ -60,6 +60,7 @@ enum qcom_scm_ice_cipher {
 #define QCOM_SCM_PERM_RWX (QCOM_SCM_PERM_RW | QCOM_SCM_PERM_EXEC)
 
 bool qcom_scm_is_available(void);
+int qcom_scm_pas_auth_and_reset(struct device *dev, u32 pas_id);
 bool qcom_scm_legacy_is_call_available(u32 svc, u32 cmd);
 int qcom_scm_legacy_call2(u32 fn, u32 arginfo, const u64 *args, size_t count,
 			  u64 *out);
