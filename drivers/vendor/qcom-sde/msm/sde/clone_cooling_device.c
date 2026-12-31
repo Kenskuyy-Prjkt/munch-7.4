@@ -104,7 +104,7 @@ static int backlight_clone_cdev_register(struct sde_clone_cdev *cdev_clone,
 	snprintf(bl_node_name, BL_NODE_NAME_SIZE, "brightness%u-clone", display_clone_count++);
 
 	cdev_clone->bd = bd;
-	cdev_clone->cdev = thermal_of_cooling_device_register(parent->of_node,
+	cdev_clone->cdev = thermal_of_cooling_device_register(parent->of_node, 0,
 				bl_node_name, cdev_clone, &bd_cdev_clone_ops);
 
 	if (IS_ERR(cdev_clone->cdev)) {

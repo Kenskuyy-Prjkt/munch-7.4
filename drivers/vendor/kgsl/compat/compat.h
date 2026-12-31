@@ -73,6 +73,17 @@ unsigned int dsi_panel_get_refresh_rate(void);	/* qcom-sde */
 #define of_find_node_by_name(from, name) \
 	({ struct device_node *__from = of_node_get(from); \
 	   of_find_node_by_name(__from, name); })
+
+/* ACK clk retain flags: only used for A610/A702 PSCBC handling,
+ * not present on munch (A650); no-op. */
+#define CLKFLAG_NORETAIN_PERIPH 0
+#define CLKFLAG_NORETAIN_MEM 0
+#define CLKFLAG_RETAIN_PERIPH 0
+#define CLKFLAG_RETAIN_MEM 0
+static inline int clk_set_flags(struct clk *clk, unsigned long flags)
+{
+	return 0;
+}
 #endif
 
 #endif
