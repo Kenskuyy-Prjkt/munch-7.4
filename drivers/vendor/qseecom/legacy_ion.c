@@ -4,10 +4,11 @@
 #include <linux/atomic.h>
 #include <linux/dma-heap.h>
 #include <linux/file.h>
+#include <linux/fs_struct.h>
 #include <linux/miscdevice.h>
-#include <linux/namei.h>
 #include <linux/mnt_idmapping.h>
 #include <linux/module.h>
+#include <linux/namei.h>
 #include <linux/printk.h>
 #include <linux/munch_secure.h>
 #include "ion.h"
@@ -177,6 +178,13 @@ bool munch_ion_ready(void)
  * stayed 0 through REMOVE+ADD uevents), so once userspace is up the
  * diag work unlinks whatever stale node exists and mknods a fresh
  * 0666 chardev with the right devno directly in the /dev tmpfs.
+ *
+ * The diag work runs on a workqueue kthread, whose fs is the nullfs:
+ * a plain kern_path("/dev") there resolves against no root at all
+ * and fails silently, which is exactly what the first version did
+ * (no force devnode line ever reached the console, opens stayed 0).
+ * Borrow PID 1's fs so /dev is Android's tmpfs, and log every
+ * failure instead of returning it quietly.
  */
 int munch_force_devnode(const char *name, dev_t devno)
 {
@@ -185,29 +193,40 @@ int munch_force_devnode(const char *name, dev_t devno)
 	struct inode *dir;
 	int rc;
 
-	rc = kern_path("/dev", LOOKUP_DIRECTORY, &parent);
-	if (rc)
-		return rc;
-	dir = d_inode(parent.dentry);
-	inode_lock(dir);
-	dentry = lookup_noperm(&QSTR(name), parent.dentry);
-	if (IS_ERR(dentry)) {
-		rc = PTR_ERR(dentry);
-		goto out;
-	}
-	if (d_is_positive(dentry)) {
-		rc = vfs_unlink(mnt_idmap(parent.mnt), dir, dentry, NULL);
+	scoped_with_init_fs() {
+		rc = kern_path("/dev", LOOKUP_DIRECTORY, &parent);
 		if (rc) {
-			dput(dentry);
+			pr_err("force devnode /dev/%s %u:%u kern_path rc=%d\n",
+			       name, MAJOR(devno), MINOR(devno), rc);
+			return rc;
+		}
+		dir = d_inode(parent.dentry);
+		inode_lock(dir);
+		dentry = lookup_noperm(&QSTR(name), parent.dentry);
+		if (IS_ERR(dentry)) {
+			rc = PTR_ERR(dentry);
 			goto out;
 		}
-	}
-	rc = vfs_mknod(mnt_idmap(parent.mnt), dir, dentry,
-		       S_IFCHR | 0666, devno, NULL);
-	dput(dentry);
+		if (d_is_positive(dentry)) {
+			struct inode *node = d_inode(dentry);
+
+			pr_err("force devnode /dev/%s existing mode=%#o dev=%u:%u\n",
+			       name, node->i_mode,
+			       MAJOR(node->i_rdev), MINOR(node->i_rdev));
+			rc = vfs_unlink(mnt_idmap(parent.mnt), dir, dentry,
+					NULL);
+			if (rc) {
+				dput(dentry);
+				goto out;
+			}
+		}
+		rc = vfs_mknod(mnt_idmap(parent.mnt), dir, dentry,
+			       S_IFCHR | 0666, devno, NULL);
+		dput(dentry);
 out:
-	inode_unlock(dir);
-	path_put(&parent);
+		inode_unlock(dir);
+		path_put(&parent);
+	}
 	pr_err("force devnode /dev/%s %u:%u rc=%d\n", name,
 	       MAJOR(devno), MINOR(devno), rc);
 	return rc;
