@@ -38,3 +38,13 @@ config FS_ENCRYPTION_ALGS
 config FS_ENCRYPTION_INLINE_CRYPT
 	bool
 	default y if FS_ENCRYPTION && BLOCK
+
+config FS_ENCRYPTION_ANDROID_COMPAT
+	bool "Legacy Android hardware-wrapped file encryption keys"
+	depends on FS_ENCRYPTION_INLINE_CRYPT
+	help
+	  Accept the Android wrappedkey_v0 flag and key identifier format
+	  used by devices provisioned before upstream hardware-wrapped
+	  key support. This is only for compatibility with those existing
+	  volumes. New users should use the standard fscrypt interface.
+	  If unsure, say N.

@@ -129,7 +129,10 @@ struct fscrypt_add_key_arg {
 	__u32 key_id;
 #define FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED	0x00000001
 	__u32 flags;
-	__u32 __reserved[7];
+	__u32 __reserved[6];
+	/* Last reserved word in the original Android wrappedkey_v0 ABI. */
+#define __FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED	0x00000001
+	__u32 __flags;
 	__u8 raw[];
 };
 
