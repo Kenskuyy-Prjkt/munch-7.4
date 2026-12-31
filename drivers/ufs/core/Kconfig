@@ -26,6 +26,17 @@ config SCSI_UFS_BSG
 	  Select this if you need a bsg device node for your UFS controller.
 	  If unsure, say N.
 
+config SCSI_UFS_QCOM_LEGACY_QUERY
+	bool "Read-only Qualcomm UFS query ioctl for legacy Android services"
+	depends on SCSI_UFS_QCOM && CHR_DEV_SG
+	help
+	  Support the downstream UFS_IOCTL_QUERY ABI on SM8250 hosts.
+	  Android's RPMB listener uses the SCSI generic device to discover
+	  the RPMB logical unit before registering with QSEECom. Only read
+	  requests for selected descriptors, attributes and flags are allowed.
+
+	  If unsure, say N.
+
 config SCSI_UFS_CRYPTO
 	bool "UFS Crypto Engine Support"
 	depends on BLK_INLINE_ENCRYPTION

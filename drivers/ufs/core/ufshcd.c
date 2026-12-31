@@ -9717,6 +9717,12 @@ static const struct scsi_host_template ufshcd_driver_template = {
 	.cmd_size		= sizeof(struct ufshcd_lrb),
 	.init_cmd_priv		= ufshcd_init_cmd_priv,
 	.queuecommand		= ufshcd_queuecommand,
+#ifdef CONFIG_SCSI_UFS_QCOM_LEGACY_QUERY
+	.ioctl			= ufshcd_qcom_ioctl,
+#ifdef CONFIG_COMPAT
+	.compat_ioctl		= ufshcd_qcom_ioctl,
+#endif
+#endif
 	.queue_reserved_command	= ufshcd_queue_reserved_command,
 	.nr_reserved_cmds	= UFSHCD_NUM_RESERVED,
 	.mq_poll		= ufshcd_poll,

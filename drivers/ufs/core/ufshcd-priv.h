@@ -7,6 +7,8 @@
 #include <ufs/ufshcd.h>
 
 void ufshcd_enable_intr(struct ufs_hba *hba, u32 intrs);
+int ufshcd_qcom_ioctl(struct scsi_device *sdev, unsigned int cmd,
+		      void __user *arg);
 
 static inline bool ufshcd_is_user_access_allowed(struct ufs_hba *hba)
 {
