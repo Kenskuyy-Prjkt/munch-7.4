@@ -1905,6 +1905,12 @@
 	status = "okay";
 };
 
+&ice {
+	assigned-clocks = <&gcc GCC_UFS_PHY_ICE_CORE_CLK>;
+	assigned-clock-rates = <300000000>;
+	qcom,ice-tz-wrapped-keys;
+};
+
 &ufs_mem_hc {
 	vcc-supply = <&vreg_l17a_3p0>;
 	vcc-max-microamp = <800000>;
