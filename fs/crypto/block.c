@@ -232,6 +232,8 @@ void fscrypt_set_bio_crypt_ctx(struct bio *bio, const struct inode *inode,
 
 	if (!fscrypt_needs_contents_encryption(inode))
 		return;
+	/* File contents must not get the filesystem metadata key as well. */
+	bio_set_skip_dm_default_key(bio);
 	ci = fscrypt_get_inode_info_raw(inode);
 
 	fscrypt_generate_dun(ci, pos, dun);
@@ -267,6 +269,9 @@ bool fscrypt_mergeable_bio(struct bio *bio, const struct inode *inode,
 	const struct fscrypt_inode_info *ci;
 	u64 next_dun[BLK_CRYPTO_DUN_ARRAY_SIZE];
 
+	if (IS_ENABLED(CONFIG_DM_DEFAULT_KEY) &&
+	    bio_should_skip_dm_default_key(bio) != fscrypt_needs_contents_encryption(inode))
+		return false;
 	if (!!bc != fscrypt_needs_contents_encryption(inode))
 		return false;
 	if (!bc)
