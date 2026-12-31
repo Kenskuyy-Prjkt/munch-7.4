@@ -2296,6 +2296,14 @@ struct drm_connector {
 #if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
 	/** @panel: panel attached to this connector (vendor SDE) */
 	struct drm_panel *panel;
+	/* HDR sink properties (vendor SDE) */
+	bool hdr_supported;
+	bool hdr_metadata_type_one;
+	u32 hdr_eotf;
+	u32 hdr_max_luminance;
+	u32 hdr_avg_luminance;
+	u32 hdr_min_luminance;
+	u32 hdr_plus_app_ver;
 #endif
 	/** @kdev: kernel device for sysfs attributes */
 	struct device *kdev;
