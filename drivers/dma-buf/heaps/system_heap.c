@@ -164,7 +164,8 @@ static struct sg_table *system_heap_map_dma_buf(struct dma_buf_attachment *attac
 	unsigned long attrs;
 	int ret;
 
-	attrs = cc_shared_buffer(a) ? DMA_ATTR_CC_SHARED : 0;
+	attrs = (cc_shared_buffer(a) ? DMA_ATTR_CC_SHARED : 0) |
+		attachment->dma_map_attrs;
 	ret = dma_map_sgtable(attachment->dev, table, direction, attrs);
 	if (ret)
 		return ERR_PTR(ret);
@@ -180,7 +181,8 @@ static void system_heap_unmap_dma_buf(struct dma_buf_attachment *attachment,
 	struct dma_heap_attachment *a = attachment->priv;
 
 	a->mapped = false;
-	dma_unmap_sgtable(attachment->dev, table, direction, 0);
+	dma_unmap_sgtable(attachment->dev, table, direction,
+			  attachment->dma_map_attrs);
 }
 
 static int system_heap_dma_buf_begin_cpu_access(struct dma_buf *dmabuf,
@@ -362,7 +364,15 @@ static void system_heap_dma_buf_release(struct dma_buf *dmabuf)
 	kfree(buffer);
 }
 
+/* Legacy ION importers use bit 0 to decide whether to sync CPU caches. */
+static int system_heap_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	*flags = BIT(0); /* system heap buffers are cached */
+	return 0;
+}
+
 static const struct dma_buf_ops system_heap_buf_ops = {
+	.get_flags = system_heap_get_flags,
 	.attach = system_heap_attach,
 	.detach = system_heap_detach,
 	.map_dma_buf = system_heap_map_dma_buf,

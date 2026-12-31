@@ -1753,6 +1753,27 @@ void dma_buf_vunmap_unlocked(struct dma_buf *dmabuf, struct iosys_map *map)
 }
 EXPORT_SYMBOL_NS_GPL(dma_buf_vunmap_unlocked, "DMA_BUF");
 
+/**
+ * dma_buf_get_flags - get the buffer's flags
+ * @dmabuf: [in] buffer to get flags from
+ * @flags: [out] flags of the buffer
+ *
+ * Legacy ION importers (KGSL, SDE) test bit 0 to decide whether
+ * the buffer is CPU-cached. Exporters without get_flags leave
+ * @flags untouched; callers initialise it to 0 (uncached).
+ */
+int dma_buf_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	if (WARN_ON(!dmabuf) || !flags)
+		return -EINVAL;
+
+	if (dmabuf->ops->get_flags)
+		return dmabuf->ops->get_flags(dmabuf, flags);
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(dma_buf_get_flags);
+
 #ifdef CONFIG_DEBUG_FS
 static int dma_buf_debug_show(struct seq_file *s, void *unused)
 {

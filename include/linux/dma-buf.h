@@ -277,6 +277,14 @@ struct dma_buf_ops {
 
 	int (*vmap)(struct dma_buf *dmabuf, struct iosys_map *map);
 	void (*vunmap)(struct dma_buf *dmabuf, struct iosys_map *map);
+
+	/**
+	 * @get_flags:
+	 *
+	 * Called by dma_buf_get_flags() to get the buffer's flags
+	 * (legacy ION importers test bit 0 for cached). Optional.
+	 */
+	int (*get_flags)(struct dma_buf *dmabuf, unsigned long *flags);
 };
 
 /**
@@ -490,6 +498,9 @@ struct dma_buf_attachment {
 	const struct dma_buf_attach_ops *importer_ops;
 	void *importer_priv;
 	void *priv;
+	/* DMA attributes for the exporter's map, set by the importer
+	 * before dma_buf_map_attachment() (ACK dma_map_attrs). */
+	unsigned long dma_map_attrs;
 };
 
 /**
@@ -576,6 +587,7 @@ struct sg_table *dma_buf_map_attachment(struct dma_buf_attachment *,
 void dma_buf_unmap_attachment(struct dma_buf_attachment *, struct sg_table *,
 				enum dma_data_direction);
 void dma_buf_invalidate_mappings(struct dma_buf *dma_buf);
+int dma_buf_get_flags(struct dma_buf *dmabuf, unsigned long *flags);
 bool dma_buf_attach_revocable(struct dma_buf_attachment *attach);
 int dma_buf_begin_cpu_access(struct dma_buf *dma_buf,
 			     enum dma_data_direction dir);
