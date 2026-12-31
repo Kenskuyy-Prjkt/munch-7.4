@@ -574,8 +574,9 @@ static int add_master_key(struct super_block *sb,
 			 * different key identifiers by deriving their key
 			 * identifiers using different KDF contexts.
 			 */
-			keyid_kdf_ctx =
-				HKDF_CONTEXT_KEY_IDENTIFIER_FOR_HW_WRAPPED_KEY;
+			/* Only the original Android ABI used the older identifier. */
+			if (!secret->android_compat)
+				keyid_kdf_ctx = HKDF_CONTEXT_KEY_IDENTIFIER_FOR_HW_WRAPPED_KEY;
 		}
 		fscrypt_init_hkdf(&secret->hkdf, kdf_key, kdf_key_size);
 		/*
@@ -609,25 +610,38 @@ static inline bool fscrypt_valid_key_size(size_t size, u32 add_key_flags)
 static int fscrypt_provisioning_key_preparse(struct key_preparsed_payload *prep)
 {
 	const struct fscrypt_provisioning_key_payload *payload = prep->data;
+	struct fscrypt_provisioning_key_payload *copy;
+	size_t size;
+	u32 flags;
 
 	if (prep->datalen < sizeof(*payload))
 		return -EINVAL;
-
-	if (!fscrypt_valid_key_size(prep->datalen - sizeof(*payload),
-				    payload->flags))
-		return -EINVAL;
+	size = prep->datalen - sizeof(*payload);
+	flags = payload->flags;
 
 	if (payload->type != FSCRYPT_KEY_SPEC_TYPE_DESCRIPTOR &&
 	    payload->type != FSCRYPT_KEY_SPEC_TYPE_IDENTIFIER)
 		return -EINVAL;
 
-	if (payload->flags & ~FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED)
+	/*
+	 * Old Android provisioning left the flags word zero. Only infer a
+	 * wrapped key when its size cannot represent a raw key. The ioctl
+	 * must still request a wrapped key and match the provisioning type.
+	 */
+	if (IS_ENABLED(CONFIG_FS_ENCRYPTION_ANDROID_COMPAT) && !flags &&
+	    payload->type == FSCRYPT_KEY_SPEC_TYPE_IDENTIFIER &&
+	    size > FSCRYPT_MAX_RAW_KEY_SIZE)
+		flags = FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED;
+
+	if ((flags & ~FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED) ||
+	    !fscrypt_valid_key_size(size, flags))
 		return -EINVAL;
 
-	prep->payload.data[0] = kmemdup(payload, prep->datalen, GFP_KERNEL);
-	if (!prep->payload.data[0])
+	copy = kmemdup(payload, prep->datalen, GFP_KERNEL);
+	if (!copy)
 		return -ENOMEM;
-
+	copy->flags = flags;
+	prep->payload.data[0] = copy;
 	prep->quotalen = prep->datalen;
 	return 0;
 }
@@ -767,6 +781,14 @@ int fscrypt_ioctl_add_key(struct file *filp, void __user *_uarg)
 		return -EACCES;
 
 	memset(&secret, 0, sizeof(secret));
+
+	if (arg.__flags) {
+		if (!IS_ENABLED(CONFIG_FS_ENCRYPTION_ANDROID_COMPAT) ||
+		    arg.__flags != __FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED || arg.flags)
+			return -EINVAL;
+		arg.flags = FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED;
+		secret.android_compat = true;
+	}
 
 	if (arg.flags) {
 		if (arg.flags & ~FSCRYPT_ADD_KEY_FLAG_HW_WRAPPED)
