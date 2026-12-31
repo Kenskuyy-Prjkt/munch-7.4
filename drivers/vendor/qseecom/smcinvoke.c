@@ -171,7 +171,6 @@ static struct device *class_dev;
 static struct platform_device *smcinvoke_pdev;
 static int smcinvoke_probe_rc = -ENODEV;
 static int smcinvoke_open_count;
-static bool smcinvoke_diag_reemitted;
 static void smcinvoke_diag_work(struct work_struct *work);
 static DECLARE_DELAYED_WORK(smcinvoke_diag_dwork, smcinvoke_diag_work);
 static void smcinvoke_diag_work(struct work_struct *work)
@@ -185,10 +184,10 @@ static void smcinvoke_diag_work(struct work_struct *work)
 	 * re-emit the add uevent so ueventd (re)creates the node with
 	 * the vendor mode, owner and SELinux label, then report again.
 	 */
-	if (!smcinvoke_diag_reemitted && !smcinvoke_open_count &&
-	    smcinvoke_probe_rc == 0 && class_dev && !IS_ERR(class_dev)) {
-		smcinvoke_diag_reemitted = true;
-		pr_err("smcinvoke diag: re-emitting add uevent for /dev/smcinvoke\n");
+	if (!smcinvoke_open_count && smcinvoke_probe_rc == 0 &&
+	    class_dev && !IS_ERR(class_dev)) {
+		pr_err("smcinvoke diag: re-emitting remove+add uevent for /dev/smcinvoke\n");
+		kobject_uevent(&class_dev->kobj, KOBJ_REMOVE);
 		kobject_uevent(&class_dev->kobj, KOBJ_ADD);
 		schedule_delayed_work(&smcinvoke_diag_dwork, 10 * HZ);
 	}
@@ -1963,6 +1962,13 @@ out:
 	return ret;
 }
 
+static char *smcinvoke_devnode(const struct device *dev, umode_t *mode)
+{
+	if (mode)
+		*mode = 0666;
+	return NULL;
+}
+
 static int smcinvoke_probe(struct platform_device *pdev)
 {
 	unsigned int baseminor = 0;
@@ -1981,6 +1987,8 @@ static int smcinvoke_probe(struct platform_device *pdev)
 		return rc;
 	}
 	driver_class = class_create(SMCINVOKE_DEV);
+	if (!IS_ERR(driver_class))
+		driver_class->devnode = smcinvoke_devnode;
 	if (IS_ERR(driver_class)) {
 		rc = -ENOMEM;
 		pr_err("class_create failed %d\n", rc);
