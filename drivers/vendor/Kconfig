@@ -13,4 +13,8 @@ config MUNCH_QSEECOM
 	  Ported from the booting munch 6.18 reference; secure
 	  playback is not included and fails closed.
 
+if HAS_IOMEM
+source "drivers/vendor/kgsl/Kconfig"
+endif
+
 endmenu
