@@ -1507,6 +1507,13 @@ static long vco_7nm_round_rate(struct clk_hw *hw, unsigned long rate,
 	return rrate;
 }
 
+static int vco_7nm_determine_rate(struct clk_hw *hw,
+				  struct clk_rate_request *req)
+{
+	req->rate = vco_7nm_round_rate(hw, req->rate, &req->best_parent_rate);
+	return 0;
+}
+
 static void vco_7nm_unprepare(struct clk_hw *hw)
 {
 	struct dsi_pll_vco_clk *vco = to_vco_clk_hw(hw);
@@ -1813,7 +1820,7 @@ static struct regmap_bus bitclk_src_regmap_bus = {
 static const struct clk_ops clk_ops_vco_7nm = {
 	.recalc_rate = vco_7nm_recalc_rate,
 	.set_rate = vco_7nm_set_rate,
-	.round_rate = vco_7nm_round_rate,
+	.determine_rate = vco_7nm_determine_rate,
 	.prepare = vco_7nm_prepare,
 	.unprepare = vco_7nm_unprepare,
 };
@@ -1821,7 +1828,7 @@ static const struct clk_ops clk_ops_vco_7nm = {
 static const struct clk_ops clk_ops_shadow_vco_7nm = {
 	.recalc_rate = vco_7nm_recalc_rate,
 	.set_rate = shadow_vco_7nm_set_rate,
-	.round_rate = vco_7nm_round_rate,
+	.determine_rate = vco_7nm_determine_rate,
 };
 
 static struct regmap_bus mdss_mux_regmap_bus = {
