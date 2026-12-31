@@ -48,6 +48,13 @@ properties:
   power-domains:
     maxItems: 1
 
+  qcom,ice-tz-wrapped-keys:
+    type: boolean
+    description:
+      The UFS ICE instance uses the SM8250 TrustZone crypto engine
+      interface to program Android wrapped keys without a hardware
+      key manager.
+
   operating-points-v2: true
 
   opp-table:
@@ -64,6 +71,15 @@ additionalProperties: false
 # Legacy SoCs are allowed for single clock.
 # New SoCs must provide both clocks and power domains.
 allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: qcom,sm8250-inline-crypto-engine
+    else:
+      properties:
+        qcom,ice-tz-wrapped-keys: false
+
   - if:
       not:
         properties:
