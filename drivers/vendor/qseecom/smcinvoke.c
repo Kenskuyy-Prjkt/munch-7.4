@@ -21,6 +21,7 @@
 #include <linux/dma-buf.h>
 #include <linux/kref.h>
 #include <linux/signal.h>
+#include <linux/workqueue.h>
 
 #include <linux/dma-mapping.h>
 #include <asm/cacheflush.h>
@@ -168,6 +169,30 @@ static struct cdev smcinvoke_cdev;
 static struct class *driver_class;
 static struct device *class_dev;
 static struct platform_device *smcinvoke_pdev;
+static int smcinvoke_probe_rc = -ENODEV;
+static int smcinvoke_open_count;
+static bool smcinvoke_diag_reemitted;
+static void smcinvoke_diag_work(struct work_struct *work);
+static DECLARE_DELAYED_WORK(smcinvoke_diag_dwork, smcinvoke_diag_work);
+static void smcinvoke_diag_work(struct work_struct *work)
+{
+	pr_err("smcinvoke diag: probe_rc=%d devno=%u:%u opens=%d\n",
+	       smcinvoke_probe_rc, MAJOR(smcinvoke_device_no),
+	       MINOR(smcinvoke_device_no), smcinvoke_open_count);
+
+	/* Same built-in vs vendor_dlkm uevent timing as qseecom: if
+	 * nothing opened /dev/smcinvoke by the time userspace is up,
+	 * re-emit the add uevent so ueventd (re)creates the node with
+	 * the vendor mode, owner and SELinux label, then report again.
+	 */
+	if (!smcinvoke_diag_reemitted && !smcinvoke_open_count &&
+	    smcinvoke_probe_rc == 0 && class_dev && !IS_ERR(class_dev)) {
+		smcinvoke_diag_reemitted = true;
+		pr_err("smcinvoke diag: re-emitting add uevent for /dev/smcinvoke\n");
+		kobject_uevent(&class_dev->kobj, KOBJ_ADD);
+		schedule_delayed_work(&smcinvoke_diag_dwork, 10 * HZ);
+	}
+}
 
 struct smcinvoke_buf_hdr {
 	uint32_t offset;
@@ -1855,6 +1880,10 @@ static int smcinvoke_open(struct inode *nodp, struct file *filp)
 {
 	struct smcinvoke_file_data *tzcxt = NULL;
 
+	smcinvoke_open_count++;
+	pr_err_ratelimited("smcinvoke open by %s pid %d\n",
+			   current->comm, current->pid);
+
 	tzcxt = kzalloc(sizeof(*tzcxt), GFP_KERNEL);
 	if (!tzcxt)
 		return -ENOMEM;
@@ -1975,6 +2004,7 @@ static int smcinvoke_probe(struct platform_device *pdev)
 		goto exit_destroy_device;
 	}
 	smcinvoke_pdev = pdev;
+	smcinvoke_probe_rc = 0;
 
 	return  0;
 
@@ -1984,6 +2014,7 @@ exit_destroy_class:
 	class_destroy(driver_class);
 exit_unreg_chrdev_region:
 	unregister_chrdev_region(smcinvoke_device_no, count);
+	smcinvoke_probe_rc = rc;
 	return rc;
 }
 
@@ -2036,6 +2067,7 @@ static struct platform_driver smcinvoke_plat_driver = {
 
 static int smcinvoke_init(void)
 {
+	schedule_delayed_work(&smcinvoke_diag_dwork, 15 * HZ);
 	return platform_driver_register(&smcinvoke_plat_driver);
 }
 
