@@ -1323,6 +1323,58 @@ static void qseecom_dmabuf_unmap(struct sg_table *sgt,
 }
 
 /* convert ion_fd to phys_adds and virt_addr*/
+/*
+ * Vendor qseecom registers SHM bridges for the qsecom ion heaps, so
+ * every shared buffer handed to TZ is bridged memory. Our legacy ion
+ * shim allocates from plain CMA pools with no bridge, and TZ rejects
+ * the whitelist send-data SMC with -EINVAL. Bridge each mapped
+ * dma-buf for the lifetime of the mapping instead.
+ */
+struct qseecom_sb_bridge {
+	struct list_head list;
+	struct dma_buf *dmabuf;
+	u64 handle;
+};
+static LIST_HEAD(qseecom_sb_bridges);
+static DEFINE_MUTEX(qseecom_sb_bridge_lock);
+
+static void qseecom_sb_bridge_create(struct dma_buf *dmabuf,
+				     phys_addr_t paddr, size_t size)
+{
+	struct qseecom_sb_bridge *bridge;
+	int ret;
+
+	bridge = kzalloc(sizeof(*bridge), GFP_KERNEL);
+	if (!bridge)
+		return;
+	ret = qcom_tzmem_shm_bridge_create(paddr, size, &bridge->handle);
+	pr_err("sb bridge paddr=%pa size=%zu ret=%d\n", &paddr, size, ret);
+	if (ret) {
+		kfree(bridge);
+		return;
+	}
+	bridge->dmabuf = dmabuf;
+	mutex_lock(&qseecom_sb_bridge_lock);
+	list_add(&bridge->list, &qseecom_sb_bridges);
+	mutex_unlock(&qseecom_sb_bridge_lock);
+}
+
+static void qseecom_sb_bridge_delete(struct dma_buf *dmabuf)
+{
+	struct qseecom_sb_bridge *bridge, *tmp;
+
+	mutex_lock(&qseecom_sb_bridge_lock);
+	list_for_each_entry_safe(bridge, tmp, &qseecom_sb_bridges, list) {
+		if (bridge->dmabuf == dmabuf) {
+			list_del(&bridge->list);
+			qcom_tzmem_shm_bridge_delete(bridge->handle);
+			kfree(bridge);
+			break;
+		}
+	}
+	mutex_unlock(&qseecom_sb_bridge_lock);
+}
+
 static int qseecom_vaddr_map(int ion_fd,
 			phys_addr_t *paddr, void **vaddr,
 			struct sg_table **sgt,
@@ -1365,6 +1417,7 @@ static int qseecom_vaddr_map(int ion_fd,
 	*attach = new_attach;
 	*sgt = new_sgt;
 	*vaddr = map.vaddr;
+	qseecom_sb_bridge_create(new_dma_buf, *paddr, new_dma_buf->size);
 	return ret;
 
 err_unmap:
@@ -1381,6 +1434,7 @@ static void qseecom_vaddr_unmap(void *vaddr, struct sg_table *sgt,
 		struct dma_buf *dmabuf)
 {
 	struct iosys_map map = IOSYS_MAP_INIT_VADDR(vaddr);
+	qseecom_sb_bridge_delete(dmabuf);
 	dma_buf_vunmap_unlocked(dmabuf, &map);
 	dma_buf_end_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
 	qseecom_dmabuf_unmap(sgt, attach, dmabuf);
