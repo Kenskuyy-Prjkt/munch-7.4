@@ -341,6 +341,9 @@ struct ufs_qcom_host {
 
 #ifdef CONFIG_SCSI_UFS_CRYPTO
 	struct qcom_ice *ice;
+	/* The system resume task already holds the UFS host. */
+	struct task_struct *ice_restoring;
+	int ice_restore_error;
 #endif
 	u32 caps;
 	void __iomem *dev_ref_clk_ctrl_mmio;

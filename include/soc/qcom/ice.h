@@ -16,6 +16,7 @@ int qcom_ice_resume(struct qcom_ice *ice);
 int qcom_ice_suspend(struct qcom_ice *ice);
 int qcom_ice_program_key(struct qcom_ice *ice, unsigned int slot,
 			 const struct blk_crypto_key *blk_key);
+bool qcom_ice_uses_tz_wrapped_keys(const struct qcom_ice *ice);
 int qcom_ice_evict_key(struct qcom_ice *ice, int slot);
 enum blk_crypto_key_type qcom_ice_get_supported_key_type(struct qcom_ice *ice);
 int qcom_ice_derive_sw_secret(struct qcom_ice *ice,
