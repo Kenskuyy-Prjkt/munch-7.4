@@ -1963,6 +1963,26 @@
 		alignment = <0 0x400000>;
 		size = <0 0x1400000>;
 	};
+
+	/* CMA pools backing the legacy ION qsecom_ta/user_contig heaps
+	 * qseecomd allocates listener/app buffers from, verbatim from
+	 * the booting 6.18 munch base tree. The CMA heap driver names
+	 * each heap after its pool node. */
+	qsecom_ta_mem: qsecom_ta {
+		compatible = "shared-dma-pool";
+		reusable;
+		alloc-ranges = <0 0x80000000 0 0x80000000>;
+		alignment = <0 0x400000>;
+		size = <0 0x1000000>;
+	};
+
+	user_contig_mem: user_contig {
+		compatible = "shared-dma-pool";
+		reusable;
+		alloc-ranges = <0 0x80000000 0 0x80000000>;
+		alignment = <0 0x400000>;
+		size = <0 0x1000000>;
+	};
 };
 
 &soc {
