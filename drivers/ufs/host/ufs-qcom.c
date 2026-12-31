@@ -222,12 +222,24 @@ static int ufs_qcom_ice_init(struct ufs_qcom_host *host)
 	return 0;
 }
 
-static inline int ufs_qcom_ice_resume(struct ufs_qcom_host *host)
+static inline int ufs_qcom_ice_resume(struct ufs_qcom_host *host,
+				      enum ufs_pm_op pm_op)
 {
-	if (host->hba->caps & UFSHCD_CAP_CRYPTO)
-		return qcom_ice_resume(host->ice);
+	int err;
 
-	return 0;
+	if (!(host->hba->caps & UFSHCD_CAP_CRYPTO))
+		return 0;
+
+	err = qcom_ice_resume(host->ice);
+	if (err || pm_op != UFS_SYSTEM_PM || !qcom_ice_uses_tz_wrapped_keys(host->ice))
+		return err;
+
+	/* The SM8250 firmware can lose keyslot state across system sleep. */
+	host->ice_restore_error = 0;
+	WRITE_ONCE(host->ice_restoring, current);
+	blk_crypto_reprogram_all_keys(&host->hba->crypto_profile);
+	WRITE_ONCE(host->ice_restoring, NULL);
+	return host->ice_restore_error;
 }
 
 static inline int ufs_qcom_ice_suspend(struct ufs_qcom_host *host)
@@ -244,11 +256,16 @@ static int ufs_qcom_ice_keyslot_program(struct blk_crypto_profile *profile,
 {
 	struct ufs_hba *hba = ufs_hba_from_crypto_profile(profile);
 	struct ufs_qcom_host *host = ufshcd_get_variant(hba);
+	bool restoring = READ_ONCE(host->ice_restoring) == current;
 	int err;
 
-	ufshcd_hold(hba);
+	if (!restoring)
+		ufshcd_hold(hba);
 	err = qcom_ice_program_key(host->ice, slot, key);
-	ufshcd_release(hba);
+	if (!restoring)
+		ufshcd_release(hba);
+	else if (err && !host->ice_restore_error)
+		host->ice_restore_error = err;
 	return err;
 }
 
@@ -326,7 +343,8 @@ static int ufs_qcom_ice_init(struct ufs_qcom_host *host)
 	return 0;
 }
 
-static inline int ufs_qcom_ice_resume(struct ufs_qcom_host *host)
+static inline int ufs_qcom_ice_resume(struct ufs_qcom_host *host,
+				      enum ufs_pm_op pm_op)
 {
 	return 0;
 }
@@ -858,7 +876,7 @@ static int ufs_qcom_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 		ufshcd_readl(hba, UFS_MEM_ICE_CFG);
 	}
 
-	return ufs_qcom_ice_resume(host);
+	return ufs_qcom_ice_resume(host, pm_op);
 }
 
 static int ufs_qcom_fw_managed_suspend(struct ufs_hba *hba, enum ufs_pm_op pm_op,
@@ -885,7 +903,7 @@ static int ufs_qcom_fw_managed_resume(struct ufs_hba *hba, enum ufs_pm_op pm_op)
 		return err;
 	}
 
-	return ufs_qcom_ice_resume(host);
+	return ufs_qcom_ice_resume(host, pm_op);
 }
 
 static void ufs_qcom_dev_ref_clk_ctrl(struct ufs_qcom_host *host, bool enable)

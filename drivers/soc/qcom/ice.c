@@ -24,6 +24,9 @@
 
 #define AES_256_XTS_KEY_SIZE			64   /* for raw keys only */
 
+/* CE identifier for the UFS controller on SM8250. */
+#define QCOM_ICE_TZ_UFS_CE			10
+
 #define QCOM_ICE_HWKM_V1			1    /* HWKM version 1 */
 #define QCOM_ICE_HWKM_V2			2    /* HWKM version 2 */
 
@@ -111,6 +114,7 @@ struct qcom_ice {
 	struct clk *core_clk;
 	struct clk *iface_clk;
 	bool use_hwkm;
+	bool use_tz_wrapped;
 	bool hwkm_init_complete;
 	u8 hwkm_version;
 };
@@ -176,6 +180,11 @@ static bool qcom_ice_check_supported(struct qcom_ice *ice)
 	 * advertise support for raw keys or wrapped keys, HWKM cannot be used
 	 * unconditionally.  A module parameter is used to opt into using it.
 	 */
+	if (ice->use_tz_wrapped) {
+		dev_info(dev, "Using TZ-wrapped keys (CE type SCM interface)\n");
+		return true;
+	}
+
 	if (ice->hwkm_version && qcom_scm_has_wrapped_key_support()) {
 		if (qcom_ice_use_wrapped_keys) {
 			dev_info(dev, "Using HWKM. Supporting wrapped keys only.\n");
@@ -357,6 +366,18 @@ static int qcom_ice_program_wrapped_key(struct qcom_ice *ice, unsigned int slot,
 	};
 	int err;
 
+	/* The wrapped blob is opaque to the normal world. */
+	if (ice->use_tz_wrapped) {
+		err = qcom_scm_ice_set_key_ce_type(slot, bkey->bytes, bkey->size,
+						   QCOM_SCM_ICE_CIPHER_AES_256_XTS,
+						   bkey->crypto_cfg.data_unit_size / 512,
+						   QCOM_ICE_TZ_UFS_CE);
+		if (err)
+			dev_err_ratelimited(dev, "TZ key program failed for slot %u: %d\n",
+					    slot, err);
+		return err;
+	}
+
 	if (!ice->use_hwkm) {
 		dev_err_ratelimited(dev, "Got wrapped key when not using HWKM\n");
 		return -EINVAL;
@@ -422,9 +443,15 @@ int qcom_ice_program_key(struct qcom_ice *ice, unsigned int slot,
 	for (i = 0; i < ARRAY_SIZE(key.words); i++)
 		__cpu_to_be32s(&key.words[i]);
 
-	err = qcom_scm_ice_set_key(slot, key.bytes, AES_256_XTS_KEY_SIZE,
-				   QCOM_SCM_ICE_CIPHER_AES_256_XTS,
-				   blk_key->crypto_cfg.data_unit_size / 512);
+	if (ice->use_tz_wrapped)
+		err = qcom_scm_ice_set_key_ce_type(slot, key.bytes, sizeof(key.bytes),
+						   QCOM_SCM_ICE_CIPHER_AES_256_XTS,
+						   blk_key->crypto_cfg.data_unit_size / 512,
+						   QCOM_ICE_TZ_UFS_CE);
+	else
+		err = qcom_scm_ice_set_key(slot, key.bytes, sizeof(key.bytes),
+					   QCOM_SCM_ICE_CIPHER_AES_256_XTS,
+					   blk_key->crypto_cfg.data_unit_size / 512);
 
 	memzero_explicit(&key, sizeof(key));
 
@@ -434,11 +461,19 @@ EXPORT_SYMBOL_GPL(qcom_ice_program_key);
 
 int qcom_ice_evict_key(struct qcom_ice *ice, int slot)
 {
+	if (ice->use_tz_wrapped)
+		return qcom_scm_ice_invalidate_key_ce_type(slot, QCOM_ICE_TZ_UFS_CE);
 	if (ice->hwkm_init_complete)
 		slot = translate_hwkm_slot(ice, slot);
 	return qcom_scm_ice_invalidate_key(slot);
 }
 EXPORT_SYMBOL_GPL(qcom_ice_evict_key);
+
+bool qcom_ice_uses_tz_wrapped_keys(const struct qcom_ice *ice)
+{
+	return ice->use_tz_wrapped;
+}
+EXPORT_SYMBOL_GPL(qcom_ice_uses_tz_wrapped_keys);
 
 /**
  * qcom_ice_get_supported_key_type() - Get the supported key type
@@ -450,6 +485,8 @@ EXPORT_SYMBOL_GPL(qcom_ice_evict_key);
  */
 enum blk_crypto_key_type qcom_ice_get_supported_key_type(struct qcom_ice *ice)
 {
+	if (ice->use_tz_wrapped)
+		return BLK_CRYPTO_KEY_TYPE_HW_WRAPPED | BLK_CRYPTO_KEY_TYPE_RAW;
 	if (ice->use_hwkm)
 		return BLK_CRYPTO_KEY_TYPE_HW_WRAPPED;
 	return BLK_CRYPTO_KEY_TYPE_RAW;
@@ -496,6 +533,9 @@ int qcom_ice_generate_key(struct qcom_ice *ice,
 {
 	int err;
 
+	if (ice->use_tz_wrapped)
+		return -EOPNOTSUPP;
+
 	err = qcom_scm_generate_ice_key(lt_key,
 					QCOM_ICE_HWKM_WRAPPED_KEY_SIZE(ice->hwkm_version));
 	if (err)
@@ -522,6 +562,9 @@ int qcom_ice_prepare_key(struct qcom_ice *ice,
 			 u8 eph_key[BLK_CRYPTO_MAX_HW_WRAPPED_KEY_SIZE])
 {
 	int err;
+
+	if (ice->use_tz_wrapped)
+		return -EOPNOTSUPP;
 
 	err = qcom_scm_prepare_ice_key(lt_key, lt_key_size,
 				       eph_key, QCOM_ICE_HWKM_WRAPPED_KEY_SIZE(ice->hwkm_version));
@@ -551,6 +594,9 @@ int qcom_ice_import_key(struct qcom_ice *ice,
 {
 	int err;
 
+	if (ice->use_tz_wrapped)
+		return -EOPNOTSUPP;
+
 	err = qcom_scm_import_ice_key(raw_key, raw_key_size,
 				      lt_key, QCOM_ICE_HWKM_WRAPPED_KEY_SIZE(ice->hwkm_version));
 	if (err)
@@ -564,11 +610,19 @@ static struct qcom_ice *qcom_ice_create(struct device *dev,
 					void __iomem *base)
 {
 	struct qcom_ice *engine;
+	bool use_tz_wrapped = false;
 
 	if (!qcom_scm_is_available())
 		return ERR_PTR(-EPROBE_DEFER);
 
-	if (!qcom_scm_ice_available()) {
+	if (of_device_is_compatible(dev->of_node, "qcom,sm8250-inline-crypto-engine") &&
+	    of_property_read_bool(dev->of_node, "qcom,ice-tz-wrapped-keys")) {
+		use_tz_wrapped = qcom_scm_ice_ce_type_available();
+		if (!use_tz_wrapped)
+			dev_warn(dev, "TZ wrapped key SCM calls unavailable\n");
+	}
+
+	if (!use_tz_wrapped && !qcom_scm_ice_available()) {
 		dev_warn(dev, "ICE SCM interface not found\n");
 		return ERR_PTR(-EOPNOTSUPP);
 	}
@@ -579,6 +633,7 @@ static struct qcom_ice *qcom_ice_create(struct device *dev,
 
 	engine->dev = dev;
 	engine->base = base;
+	engine->use_tz_wrapped = use_tz_wrapped;
 
 	/*
 	 * Legacy DT binding uses different clk names for each consumer,
