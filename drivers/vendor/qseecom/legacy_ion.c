@@ -131,8 +131,24 @@ static long ion_ioctl(struct file *file, unsigned int cmd, unsigned long addr)
 	}
 }
 
+static int ion_open_count;
+
+int munch_ion_open_count(void)
+{
+	return ion_open_count;
+}
+
+static int ion_open(struct inode *inode, struct file *file)
+{
+	ion_open_count++;
+	pr_err_ratelimited("ion open by %s pid %d\n", current->comm,
+			   current->pid);
+	return 0;
+}
+
 static const struct file_operations ion_fops = {
 	.owner = THIS_MODULE,
+	.open = ion_open,
 	.unlocked_ioctl = ion_ioctl,
 	.compat_ioctl = compat_ptr_ioctl,
 };
