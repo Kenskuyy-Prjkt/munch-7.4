@@ -3775,6 +3775,30 @@ static int __qseecom_send_cmd(struct qseecom_dev_handle *data,
 	ret = qseecom_scm_call(SCM_SVC_TZSCHEDULER, 1,
 				cmd_buf, cmd_len,
 				&resp, sizeof(resp));
+	if (ret == -EINVAL &&
+	    *(uint32_t *)cmd_buf == QSEOS_CLIENT_SEND_DATA_COMMAND_WHITELIST) {
+		/*
+		 * On munch the whitelist send-data SMC (0x30000006,
+		 * arginfo 0x8887) is rejected with -EINVAL even though
+		 * the app is loaded and the shared buffer mapped, which
+		 * kills gatekeeper/keymaster before they can register.
+		 * Retry once with the legacy send-data command, which
+		 * carries the same app/req/rsp arguments without the
+		 * sglist whitelist table.
+		 */
+		pr_err("whitelist send failed, retry legacy app=%s id=%d sb_phys=%pa sglist=%pa\n",
+		       data->client.app_name, data->client.app_id,
+		       &data->client.sb_phys, &data->sglistinfo_shm.paddr);
+		*(uint32_t *)cmd_buf = QSEOS_CLIENT_SEND_DATA_COMMAND;
+		memset(&resp, 0, sizeof(resp));
+		ret = qseecom_scm_call(SCM_SVC_TZSCHEDULER, 1,
+					cmd_buf, cmd_len,
+					&resp, sizeof(resp));
+		if (!ret)
+			pr_err("legacy send accepted app=%s id=%d result=%u\n",
+			       data->client.app_name, data->client.app_id,
+			       resp.result);
+	}
 	if (ret) {
 		pr_err("scm_call() failed with err: %d (app_id = %d)\n",
 					ret, data->client.app_id);
