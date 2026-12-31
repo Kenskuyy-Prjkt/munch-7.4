@@ -15,7 +15,7 @@
 #include <asm/cacheflush.h>
 #include <soc/qcom/scm.h>
 #include <soc/qcom/qtee_shmbridge.h>
-#include "governor.h"
+#include <linux/devfreq-governor.h>
 
 static DEFINE_SPINLOCK(tz_lock);
 /*

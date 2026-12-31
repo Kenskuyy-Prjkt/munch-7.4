@@ -3910,33 +3910,21 @@ static struct drm_crtc_state *sde_crtc_duplicate_state(struct drm_crtc *crtc)
  * be NULL, e.g. at driver load time) and allocating a new empty state object.
  * @crtc: Pointer to drm crtc structure
  */
-static void sde_crtc_reset(struct drm_crtc *crtc)
+static struct drm_crtc_state *sde_crtc_create_state(struct drm_crtc *crtc)
 {
 	struct sde_crtc *sde_crtc;
 	struct sde_crtc_state *cstate;
 
 	if (!crtc) {
 		SDE_ERROR("invalid crtc\n");
-		return;
-	}
-
-	/* revert suspend actions, if necessary */
-	if (!sde_crtc_is_reset_required(crtc)) {
-		SDE_DEBUG("avoiding reset for crtc:%d\n", crtc->base.id);
-		return;
-	}
-
-	/* remove previous state, if present */
-	if (crtc->state) {
-		sde_crtc_destroy_state(crtc, crtc->state);
-		crtc->state = 0;
+		return ERR_PTR(-EINVAL);
 	}
 
 	sde_crtc = to_sde_crtc(crtc);
 	cstate = msm_property_alloc_state(&sde_crtc->property_info);
 	if (!cstate) {
 		SDE_ERROR("failed to allocate state\n");
-		return;
+		return ERR_PTR(-ENOMEM);
 	}
 
 	/* reset value helper */
@@ -3947,7 +3935,7 @@ static void sde_crtc_reset(struct drm_crtc *crtc)
 	_sde_crtc_set_input_fence_timeout(cstate);
 
 	cstate->base.crtc = crtc;
-	crtc->state = &cstate->base;
+	return &cstate->base;
 }
 
 static void sde_crtc_handle_power_event(u32 event_type, void *arg)
@@ -6512,7 +6500,7 @@ static const struct drm_crtc_funcs sde_crtc_funcs = {
 	.page_flip = drm_atomic_helper_page_flip,
 	.atomic_set_property = sde_crtc_atomic_set_property,
 	.atomic_get_property = sde_crtc_atomic_get_property,
-	.reset = sde_crtc_reset,
+	.atomic_create_state = sde_crtc_create_state,
 	.atomic_duplicate_state = sde_crtc_duplicate_state,
 	.atomic_destroy_state = sde_crtc_destroy_state,
 	.late_register = sde_crtc_late_register,

@@ -8,7 +8,7 @@
 #include <linux/msm_adreno_devfreq.h>
 #include <linux/slab.h>
 
-#include "governor.h"
+#include <linux/devfreq-governor.h>
 
 #define MIN_BUSY                1000
 #define LONG_FLOOR              50000
