@@ -1520,6 +1520,8 @@ static int adreno_probe(struct platform_device *pdev)
 
 	status = kgsl_pwrscale_init(&pdev->dev,
 				    CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR);
+	if (status == -EPROBE_DEFER)
+		goto out;
 	if (status)
 		dev_err(device->dev,
 			"pwrscale/devfreq init failed: %d, GPU stays at initial pwrlevel\n",

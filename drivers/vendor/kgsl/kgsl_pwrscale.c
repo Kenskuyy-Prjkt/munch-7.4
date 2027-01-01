@@ -1002,6 +1002,9 @@ int kgsl_pwrscale_init(struct device *dev, const char *governor)
 			governor, pwrscale->gpu_profile.private_data);
 	if (IS_ERR(devfreq)) {
 		device->pwrscale.enabled = false;
+		dev_pm_opp_unregister_notifier(dev, &pwr->nb);
+		kfree(kgsl_midframe);
+		kgsl_midframe = NULL;
 		return PTR_ERR(devfreq);
 	}
 
