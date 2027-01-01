@@ -604,6 +604,13 @@ static int msm_fbdev_mmap(struct fb_info *info, struct vm_area_struct *vma)
 	struct drm_fb_helper *helper = info->par;
 	struct drm_gem_object *bo = msm_framebuffer_bo(helper->fb, 0);
 
+	if (IS_ERR(bo))
+		return PTR_ERR(bo);
+	if (vma->vm_pgoff > (PAGE_ALIGN(bo->size) >> PAGE_SHIFT) ||
+	    vma->vm_end - vma->vm_start >
+	    PAGE_ALIGN(bo->size) - (vma->vm_pgoff << PAGE_SHIFT))
+		return -EINVAL;
+
 	return drm_gem_prime_mmap(bo, vma);
 }
 

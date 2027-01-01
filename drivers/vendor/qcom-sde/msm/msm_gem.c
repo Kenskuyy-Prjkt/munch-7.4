@@ -289,6 +289,10 @@ vm_fault_t msm_gem_fault(struct vm_fault *vmf)
 
 	/* We don't use vmf->pgoff since that has the fake offset: */
 	pgoff = (vmf->address - vma->vm_start) >> PAGE_SHIFT;
+	if (pgoff >= (PAGE_ALIGN(obj->size) >> PAGE_SHIFT)) {
+		ret = VM_FAULT_SIGBUS;
+		goto out_unlock;
+	}
 
 	pfn = page_to_pfn(pages[pgoff]);
 
