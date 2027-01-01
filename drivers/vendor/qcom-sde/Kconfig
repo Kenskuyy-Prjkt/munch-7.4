@@ -3,6 +3,7 @@ config QCOM_SDE_DISPLAY
 	bool "Downstream Qualcomm SDE display for SM8250"
 	depends on ARCH_QCOM && ARM64 && OF && COMMON_CLK && IOMMU_SUPPORT
 	depends on DRM=y && DRM_MSM=n
+	depends on QCOM_KGSL=y
 	depends on BACKLIGHT_CLASS_DEVICE=y && INTERCONNECT && PM && DEBUG_FS
 	select DRM_CLIENT_SELECTION
 	select DRM_KMS_HELPER
