@@ -18,7 +18,6 @@ static const struct ion_heap_data heaps[] = {
 	{ "qsecom", ION_HEAP_TYPE_DMA, ION_QSECOM_HEAP_ID },
 	{ "user_contig", ION_HEAP_TYPE_DMA, ION_USER_CONTIG_HEAP_ID },
 	{ "system", ION_HEAP_TYPE_SYSTEM, ION_SYSTEM_HEAP_ID },
-	{ "adsp", ION_HEAP_TYPE_DMA, ION_ADSP_HEAP_ID },
 	{ "camera", ION_HEAP_TYPE_CAMERA, ION_CAMERA_HEAP_ID },
 	{ "qsecom_ta", ION_HEAP_TYPE_DMA, ION_QSECOM_TA_HEAP_ID },
 #ifdef CONFIG_MUNCH_SECURE_PLAYBACK
