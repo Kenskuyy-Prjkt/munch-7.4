@@ -479,6 +479,7 @@
 			<0 0xae94200 0 0x100>;
 		reg-names = "dsi_phy", "dyn_refresh_base";
 		vdda-0p9-supply = <&vreg_l5a_0p88>;
+		gdsc-supply = <&mdss_core_gdsc>;
 		qcom,platform-strength-ctrl = [55 03
 						55 03
 						55 03
