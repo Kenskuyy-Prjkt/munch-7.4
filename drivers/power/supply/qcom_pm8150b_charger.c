@@ -21,6 +21,7 @@
 #include <linux/pm_wakeirq.h>
 #include <linux/of.h>
 #include <linux/power_supply.h>
+#include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/types.h>
 #include <linux/unaligned.h>
@@ -1003,11 +1004,14 @@ static int smb5_probe(struct platform_device *pdev)
 	if (!desc)
 		return -ENOMEM;
 	memcpy(desc, &smb5_psy_desc, sizeof(smb5_psy_desc));
-	desc->name =
-		devm_kasprintf(chip->dev, GFP_KERNEL, "%s-charger",
-			       (const char *)device_get_match_data(chip->dev));
-	if (!desc->name)
-		return -ENOMEM;
+	if (device_property_read_string(chip->dev, "power-supply-name",
+					&desc->name)) {
+		desc->name =
+			devm_kasprintf(chip->dev, GFP_KERNEL, "%s-charger",
+				       (const char *)device_get_match_data(chip->dev));
+		if (!desc->name)
+			return -ENOMEM;
+	}
 
 	chip->chg_psy =
 		devm_power_supply_register(chip->dev, desc, &supply_config);

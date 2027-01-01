@@ -1040,6 +1040,8 @@
 	fuel-gauge@55 {
 		compatible = "ti,bq27z561";
 		reg = <0x55>;
+		/* vendor health HAL looks up "battery" by name */
+		power-supply-name = "battery";
 	};
 
 	pm8008: pmic@8 {
@@ -1387,6 +1389,8 @@
 
 &pm8150b_charger {
 	status = "okay";
+	/* vendor health HAL looks up "usb" by name */
+	power-supply-name = "usb";
 	monitored-battery = <&battery>;
 	/* TCPM port psy: lets the charger follow the PD / Type-C current */
 	power-supplies = <&pm8150b_typec>;

@@ -9,6 +9,7 @@
 #include <linux/delay.h>
 #include <linux/i2c.h>
 #include <linux/interrupt.h>
+#include <linux/property.h>
 #include <linux/module.h>
 #include <linux/unaligned.h>
 
@@ -171,9 +172,13 @@ static int bq27xxx_battery_i2c_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
-	name = devm_kasprintf(&client->dev, GFP_KERNEL, "%s-%ld", id->name, num);
-	if (!name)
-		return -ENOMEM;
+	if (device_property_read_string(&client->dev, "power-supply-name",
+					(const char **)&name)) {
+		name = devm_kasprintf(&client->dev, GFP_KERNEL, "%s-%ld",
+				      id->name, num);
+		if (!name)
+			return -ENOMEM;
+	}
 
 	di = devm_kzalloc_obj(&client->dev, *di);
 	if (!di)
