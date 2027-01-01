@@ -538,7 +538,7 @@ static int ft8756_spi_probe(struct spi_device *spi)
 
 	/* Request threaded IRQ for touch screen interrupts */
 	ret = devm_request_threaded_irq(dev, ts->irq, NULL, ft8756_irq_handler,
-			 IRQ_TYPE_EDGE_RISING | IRQF_ONESHOT, dev_name(dev), ts);
+			 IRQF_TRIGGER_FALLING | IRQF_ONESHOT, dev_name(dev), ts);
 	if (ret) {
 		dev_err(dev, "request irq failed: %d\n", ret);
 		return ret;
