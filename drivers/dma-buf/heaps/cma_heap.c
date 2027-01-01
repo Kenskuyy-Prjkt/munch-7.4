@@ -267,7 +267,15 @@ static void cma_heap_dma_buf_release(struct dma_buf *dmabuf)
 	kfree(buffer);
 }
 
+/* Legacy ION importers use bit 0 to decide whether to sync CPU caches. */
+static int cma_heap_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	*flags = BIT(0);
+	return 0;
+}
+
 static const struct dma_buf_ops cma_heap_buf_ops = {
+	.get_flags = cma_heap_get_flags,
 	.attach = cma_heap_attach,
 	.detach = cma_heap_detach,
 	.map_dma_buf = cma_heap_map_dma_buf,
