@@ -3020,7 +3020,27 @@ static int sde_kms_pm_resume(struct device *dev)
 
 	SDE_EVT32(sde_kms->suspend_state != NULL);
 
-	drm_mode_config_reset(ddev);
+	/*
+	 * LP1/LP2 suspend keeps the display on and the vendor reset
+	 * guard preserves active CRTC/connector state. The 7.4 core
+	 * reset destroys plane/CRTC state unconditionally while the
+	 * connector guard still preserves its state, desyncing old
+	 * and duplicated state and forcing a full re-enable. Munch
+	 * has a single CRTC: skip the reset when it must be kept.
+	 */
+	{
+		struct drm_crtc *crtc;
+		bool preserve_lp_state = false;
+
+		drm_for_each_crtc(crtc, ddev) {
+			if (!sde_crtc_is_reset_required(crtc)) {
+				preserve_lp_state = true;
+				break;
+			}
+		}
+		if (!preserve_lp_state)
+			drm_mode_config_reset(ddev);
+	}
 
 	drm_modeset_acquire_init(&ctx, 0);
 retry:
