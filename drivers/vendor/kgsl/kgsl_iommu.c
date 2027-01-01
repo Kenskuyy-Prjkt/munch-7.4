@@ -218,11 +218,18 @@ static void kgsl_iommu_add_global(struct kgsl_mmu *mmu,
 	u32 bit;
 	u64 size = kgsl_memdesc_footprint(memdesc);
 	int start = 0;
+	int slot;
 
 	if (memdesc->gpuaddr != 0)
 		return;
 
-	if (WARN_ON(global_pt_count >= GLOBAL_PT_ENTRIES))
+	/* Reuse slots freed by a failed probe instead of exhausting
+	 * the table across retries. */
+	for (slot = 0; slot < global_pt_count; slot++) {
+		if (global_pt_entries[slot].memdesc == NULL)
+			break;
+	}
+	if (WARN_ON(slot >= GLOBAL_PT_ENTRIES))
 		return;
 
 	if (WARN_ON(size > KGSL_IOMMU_GLOBAL_MEM_SIZE))
