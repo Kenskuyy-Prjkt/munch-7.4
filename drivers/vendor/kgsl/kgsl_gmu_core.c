@@ -87,6 +87,7 @@ void gmu_core_remove(struct kgsl_device *device)
 
 	if (gmu_core_ops && gmu_core_ops->remove)
 		gmu_core_ops->remove(device);
+	device->gmu_core.core_ops = NULL;
 }
 
 bool gmu_core_isenabled(struct kgsl_device *device)

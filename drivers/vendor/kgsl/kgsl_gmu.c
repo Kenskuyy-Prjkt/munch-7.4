@@ -312,6 +312,8 @@ static int gmu_iommu_cb_probe(struct gmu_device *gmu,
 		dev_err(&gmu->pdev->dev, "gmu iommu fail to attach %s device\n",
 			ctx->name);
 		iommu_domain_free(ctx->domain);
+		ctx->domain = NULL;
+		ctx->dev = NULL;
 	}
 
 	return ret;
@@ -412,6 +414,8 @@ static void gmu_memory_close(struct gmu_device *gmu)
 		if (ctx->domain) {
 			iommu_detach_device(ctx->domain, ctx->dev);
 			iommu_domain_free(ctx->domain);
+			ctx->domain = NULL;
+			ctx->dev = NULL;
 		}
 	}
 }
@@ -1750,11 +1754,6 @@ static void gmu_remove(struct kgsl_device *device)
 
 	gmu_aop_put(device);
 
-	while ((i < MAX_GMU_CLKS) && gmu->clks[i]) {
-		gmu->clks[i] = NULL;
-		i++;
-	}
-
 	if (gmu->ccl) {
 		msm_bus_scale_unregister_client(gmu->ccl);
 		gmu->ccl = 0;
@@ -1787,6 +1786,28 @@ static void gmu_remove(struct kgsl_device *device)
 	if (gmu->cx_gdsc) {
 		devm_regulator_put(gmu->cx_gdsc);
 		gmu->cx_gdsc = NULL;
+	}
+
+	/*
+	 * IRQs and the register mapping are devm resources of the GMU
+	 * child pdev, which has no platform driver, so driver core
+	 * never releases them when adreno probe defers/fails. Free
+	 * them here or the retry re-requests the same IRQ and fails
+	 * -EBUSY permanently.
+	 */
+	if (hfi->hfi_interrupt_num) {
+		devm_free_irq(&gmu->pdev->dev, hfi->hfi_interrupt_num,
+			      device);
+		hfi->hfi_interrupt_num = 0;
+	}
+	if (gmu->gmu_interrupt_num) {
+		devm_free_irq(&gmu->pdev->dev, gmu->gmu_interrupt_num,
+			      device);
+		gmu->gmu_interrupt_num = 0;
+	}
+	if (device->gmu_core.reg_virt) {
+		devm_iounmap(&gmu->pdev->dev, device->gmu_core.reg_virt);
+		device->gmu_core.reg_virt = NULL;
 	}
 
 	device->gmu_core.flags = 0;
