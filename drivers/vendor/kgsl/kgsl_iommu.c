@@ -2729,7 +2729,10 @@ static int _kgsl_iommu_cb_probe(struct kgsl_device *device,
 		}
 		device->mmu.secured = true;
 	} else {
-		of_dma_configure(ctx->dev, node, true);
+		int ret = of_dma_configure(ctx->dev, node, true);
+
+		if (ret)
+			return ret;
 	}
 	return 0;
 }
@@ -2771,7 +2774,7 @@ static int _kgsl_iommu_probe(struct kgsl_device *device,
 		if (IS_ERR(c)) {
 			dev_err(device->dev,
 				"dt: Couldn't get clock: %s\n", cname);
-			return -ENODEV;
+			return PTR_ERR(c);
 		}
 		if (i >= KGSL_IOMMU_MAX_CLKS) {
 			dev_err(device->dev, "dt: too many clocks defined.\n");

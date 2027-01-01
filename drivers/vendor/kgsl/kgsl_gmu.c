@@ -285,11 +285,15 @@ static int gmu_iommu_cb_probe(struct gmu_device *gmu,
 	int no_stall = 1;
 
 	dev = &pdev->dev;
-	of_dma_configure(dev, node, true);
+	ret = of_dma_configure(dev, node, true);
+	if (ret)
+		return ret;
 
 	ctx->dev = dev;
 	ctx->domain = kgsl_iommu_domain_alloc(dev);
 	if (ctx->domain == NULL) {
+		if (!dev_iommu_fwspec_get(dev))
+			return -EPROBE_DEFER;
 		dev_err(&gmu->pdev->dev, "gmu iommu fail to alloc %s domain\n",
 			ctx->name);
 		return -ENODEV;
@@ -1289,7 +1293,9 @@ static int gmu_probe(struct kgsl_device *device, struct device_node *node)
 	hfi = &gmu->hfi;
 	gmu->load_mode = TCM_BOOT;
 
-	of_dma_configure(&gmu->pdev->dev, node, true);
+	ret = of_dma_configure(&gmu->pdev->dev, node, true);
+	if (ret)
+		goto error;
 
 	/* Set up GMU regulators */
 	ret = gmu_regulators_probe(gmu, node);
