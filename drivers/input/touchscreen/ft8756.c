@@ -25,7 +25,7 @@
 #include <linux/firmware.h>
 
 /* Misc */
-#define FT8756_NUM_SUPPLIES 3
+#define FT8756_NUM_SUPPLIES 2
 #define FT8756_MAX_RETRIES	3
 
 #define DATA_CRC_EN 0x20
@@ -498,13 +498,15 @@ static int ft8756_spi_probe(struct spi_device *spi)
 
 	gpiod_set_consumer_name(ts->irq_gpio, "ft8756 irq");
 
-	/* If the device follows a DRM panel, skip regulator initialization */
-	if (drm_is_panel_follower(dev))
-		goto skip_regulators;
-
+	/*
+	 * The vio/ibb rails are dedicated to the touchscreen on
+	 * munch/alioth and nothing else enables them, panel follower
+	 * or not: without this the chip only works while the
+	 * bootloader rails stay on, until regulator_disable_unused()
+	 * cuts them.
+	 */
 	ts->supplies[0].supply = "vio";
-	ts->supplies[1].supply = "lab";
-	ts->supplies[2].supply = "ibb";
+	ts->supplies[1].supply = "ibb";
 	ret = devm_regulator_bulk_get(dev,
 					  FT8756_NUM_SUPPLIES,
 					  ts->supplies);
@@ -524,7 +526,6 @@ static int ft8756_spi_probe(struct spi_device *spi)
 	if (ret)
 		return ret;
 
-skip_regulators:
 	ret = ft8756_check_chip_id(ts);
 	if (ret)
 		return ret;
