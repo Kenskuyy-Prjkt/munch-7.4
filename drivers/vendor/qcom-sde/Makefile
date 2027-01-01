@@ -5,4 +5,3 @@ subdir-ccflags-y += -I$(srctree)/include/uapi/drm -I$(srctree)/drivers/clk/qcom
 subdir-ccflags-y += -include $(sde_src)/compat/compat.h -Wno-error
 obj-y += msm/
 obj-y += pll/
-obj-y += compat/gdsc-regulator.o
