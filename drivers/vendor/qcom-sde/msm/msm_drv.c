@@ -772,18 +772,6 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 		}
 	}
 
-	/*
-	 * Set up the in-kernel DRM clients (fbdev emulation / fbcon)
-	 * so the panel gets an initial modeset and brightness before
-	 * the HWC takes over, and a console is visible for bring-up.
-	 * This must run after cont_splash_config(): that votes the
-	 * GDSC, DSI clocks and panel regulators and hands over the
-	 * bootloader brightness, and a fbcon modeset before those
-	 * votes can fail against a still-unpowered panel.
-	 */
-	drm_client_setup(ddev, NULL);
-
-
 	ret = sde_dbg_debugfs_register(dev);
 	if (ret)
 		dev_warn(dev, "msm_drm: debugfs unavailable (%d)\n", ret);
@@ -796,6 +784,18 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 			goto fail;
 		}
 	}
+
+	/*
+	 * Set up the in-kernel DRM clients (fbdev emulation / fbcon)
+	 * so the panel gets an initial modeset and brightness before
+	 * the HWC takes over, and a console is visible for bring-up.
+	 * This must run after cont_splash_config() and postinit:
+	 * cont-splash votes the GDSC, DSI clocks and panel regulators
+	 * and hands over the bootloader brightness, and a fbcon
+	 * modeset before those votes can fail against a
+	 * still-unpowered panel.
+	 */
+	drm_client_setup(ddev, NULL);
 
 	drm_kms_helper_poll_init(ddev);
 	dev_info(dev, "msm_drm: display bind complete\n");
