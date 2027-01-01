@@ -764,13 +764,6 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 		goto fail;
 	priv->registered = true;
 
-	/*
-	 * Set up the in-kernel DRM clients (fbdev emulation / fbcon)
-	 * so the panel gets an initial modeset and brightness before
-	 * the HWC takes over, and a console is visible for bring-up.
-	 */
-	drm_client_setup(ddev, NULL);
-
 	if (kms && kms->funcs && kms->funcs->cont_splash_config) {
 		ret = kms->funcs->cont_splash_config(kms);
 		if (ret) {
@@ -778,6 +771,17 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 			goto fail;
 		}
 	}
+
+	/*
+	 * Set up the in-kernel DRM clients (fbdev emulation / fbcon)
+	 * so the panel gets an initial modeset and brightness before
+	 * the HWC takes over, and a console is visible for bring-up.
+	 * This must run after cont_splash_config(): that votes the
+	 * GDSC, DSI clocks and panel regulators and hands over the
+	 * bootloader brightness, and a fbcon modeset before those
+	 * votes can fail against a still-unpowered panel.
+	 */
+	drm_client_setup(ddev, NULL);
 
 
 	ret = sde_dbg_debugfs_register(dev);
