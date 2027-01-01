@@ -1465,6 +1465,7 @@ static int adreno_probe(struct platform_device *pdev)
 
 	status = kgsl_device_platform_probe(device);
 	if (status) {
+		gmu_core_remove(device);
 		device->pdev = NULL;
 		return status;
 	}
@@ -1517,7 +1518,13 @@ static int adreno_probe(struct platform_device *pdev)
 
 	adreno_sysfs_init(adreno_dev);
 
-	kgsl_pwrscale_init(&pdev->dev, CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR);
+	status = kgsl_pwrscale_init(&pdev->dev,
+				    CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR);
+	if (status)
+		dev_err(device->dev,
+			"pwrscale/devfreq init failed: %d, GPU stays at initial pwrlevel\n",
+			status);
+	status = 0;
 
 	/* Get the system cache slice descriptor for GPU */
 	adreno_dev->gpu_llc_slice = adreno_llc_getd(LLCC_GPU);
@@ -1537,6 +1544,7 @@ static int adreno_probe(struct platform_device *pdev)
 
 out:
 	if (status) {
+		gmu_core_remove(device);
 		adreno_ringbuffer_close(adreno_dev);
 		kgsl_free_global(device, &device->memstore);
 		kgsl_device_platform_remove(device);
