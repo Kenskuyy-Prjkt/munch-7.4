@@ -85,6 +85,25 @@ retry:
 			goto out;
 		}
 
+		/*
+		 * A plane-only atomic state never kicks off on SDE:
+		 * complete_commit() only kicks CRTCs present in the
+		 * state. The munch panel is DSI command mode, so
+		 * fbcon damage would update the buffer without ever
+		 * sending a frame and the console would stay black.
+		 * Pull the CRTC state in so the commit kicks off.
+		 */
+		if (plane_state->crtc) {
+			struct drm_crtc_state *crtc_state;
+
+			crtc_state = drm_atomic_get_crtc_state(state,
+							       plane_state->crtc);
+			if (IS_ERR(crtc_state)) {
+				ret = PTR_ERR(crtc_state);
+				goto out;
+			}
+		}
+
 		plane_state->visible = true;
 	}
 
