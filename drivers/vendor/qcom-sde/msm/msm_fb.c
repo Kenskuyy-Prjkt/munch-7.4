@@ -687,7 +687,7 @@ int msm_fbdev_probe(struct drm_fb_helper *helper,
 
 	fbi->screen_buffer = map.vaddr;
 	fbi->screen_size = bo->size;
-	fbi->fix.smem_start = msm_framebuffer_phys(buffer->fb, 0);
+	fbi->fix.smem_start = msm_gem_get_dma_addr(bo);
 	fbi->fix.smem_len = bo->size;
 
 	return 0;
