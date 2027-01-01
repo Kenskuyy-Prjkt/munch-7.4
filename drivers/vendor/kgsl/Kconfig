@@ -7,7 +7,6 @@ config QCOM_KGSL
 	select FW_LOADER
 	select PM_DEVFREQ
 	select QCOM_SCM
-	select QCOM_MDT_LOADER
 	select DEVFREQ_GOV_SIMPLE_ONDEMAND
 	select DEVFREQ_GOV_PERFORMANCE
 	help
