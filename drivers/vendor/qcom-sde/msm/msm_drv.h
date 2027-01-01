@@ -922,8 +922,10 @@ struct drm_framebuffer * msm_alloc_stolen_fb(struct drm_device *dev,
 		int w, int h, int p, uint32_t format);
 int msm_fb_obj_get_attrs(struct drm_gem_object *obj, int *fb_ns,
 		int *fb_sec, int *fb_sec_dir, unsigned long *flags);
-struct drm_fb_helper *msm_fbdev_init(struct drm_device *dev);
-void msm_fbdev_free(struct drm_device *dev);
+#if IS_ENABLED(CONFIG_DRM_FBDEV_EMULATION)
+int msm_fbdev_probe(struct drm_fb_helper *helper,
+		    struct drm_fb_helper_surface_size *sizes);
+#endif
 
 struct hdmi;
 #ifdef CONFIG_DRM_MSM_HDMI

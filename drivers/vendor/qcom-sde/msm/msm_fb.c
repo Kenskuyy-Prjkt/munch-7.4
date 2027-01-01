@@ -18,10 +18,15 @@
 
 #include <linux/dma-mapping.h>
 #include <linux/dma-buf.h>
+#include <linux/fb.h>
 #include <linux/msm_ion.h>
+#include <drm/clients/drm_fbdev_helper.h>
+#include <drm/drm_client.h>
 #include <drm/drm_crtc.h>
 #include <drm/drm_crtc_helper.h>
+#include <drm/drm_fourcc.h>
 #include <drm/drm_gem_framebuffer_helper.h>
+#include <drm/drm_prime.h>
 
 #include "msm_drv.h"
 #include "msm_kms.h"
@@ -562,3 +567,103 @@ int msm_fb_obj_get_attrs(struct drm_gem_object *obj, int *fb_ns,
 
 	return ret;
 }
+
+#if IS_ENABLED(CONFIG_DRM_FBDEV_EMULATION)
+/*
+ * fbdev emulation probe, modelled on mainline msm_fbdev.c but using
+ * the vendor dumb buffer (pitch already aligned to 32 pixels by
+ * msm_gem_dumb_create) and the vendor GEM vmap. Without this
+ * callback drm_fb_helper_initial_config() fails with -EINVAL and
+ * fbcon never binds, however the client is set up.
+ */
+FB_GEN_DEFAULT_DEFERRED_SYSMEM_OPS(msm_fbdev,
+				   drm_fb_helper_damage_range,
+				   drm_fb_helper_damage_area)
+
+static int msm_fbdev_mmap(struct fb_info *info, struct vm_area_struct *vma)
+{
+	struct drm_fb_helper *helper = info->par;
+	struct drm_gem_object *bo = msm_framebuffer_bo(helper->fb, 0);
+
+	return drm_gem_prime_mmap(bo, vma);
+}
+
+static void msm_fbdev_fb_destroy(struct fb_info *info)
+{
+	struct drm_fb_helper *helper = info->par;
+
+	drm_fb_helper_fini(helper);
+	drm_client_buffer_vunmap(helper->buffer);
+	drm_client_buffer_delete(helper->buffer);
+	drm_client_release(&helper->client);
+}
+
+static const struct fb_ops msm_fb_ops = {
+	.owner = THIS_MODULE,
+	__FB_DEFAULT_DEFERRED_OPS_RDWR(msm_fbdev),
+	DRM_FB_HELPER_DEFAULT_OPS,
+	__FB_DEFAULT_DEFERRED_OPS_DRAW(msm_fbdev),
+	.fb_mmap = msm_fbdev_mmap,
+	.fb_destroy = msm_fbdev_fb_destroy,
+};
+
+static int msm_fbdev_fb_dirty(struct drm_fb_helper *helper,
+			      struct drm_clip_rect *clip)
+{
+	if (!(clip->x1 < clip->x2 && clip->y1 < clip->y2))
+		return 0;
+
+	if (helper->fb->funcs->dirty)
+		return helper->fb->funcs->dirty(helper->fb, NULL, 0, 0,
+						clip, 1);
+
+	return 0;
+}
+
+static const struct drm_fb_helper_funcs msm_fbdev_helper_funcs = {
+	.fb_dirty = msm_fbdev_fb_dirty,
+};
+
+int msm_fbdev_probe(struct drm_fb_helper *helper,
+		    struct drm_fb_helper_surface_size *sizes)
+{
+	struct drm_client_dev *client = &helper->client;
+	struct drm_device *dev = client->dev;
+	struct fb_info *fbi = helper->info;
+	struct drm_client_buffer *buffer;
+	struct drm_gem_object *bo;
+	struct iosys_map map;
+	u32 fourcc;
+	int ret;
+
+	fourcc = drm_driver_legacy_fb_format(dev, sizes->surface_bpp,
+					     sizes->surface_depth);
+	buffer = drm_client_buffer_create_dumb(client, sizes->surface_width,
+					       sizes->surface_height, fourcc);
+	if (IS_ERR(buffer))
+		return PTR_ERR(buffer);
+
+	ret = drm_client_buffer_vmap(buffer, &map);
+	if (ret) {
+		drm_client_buffer_delete(buffer);
+		return ret;
+	}
+
+	bo = buffer->fb->obj[0];
+	helper->funcs = &msm_fbdev_helper_funcs;
+	helper->buffer = buffer;
+	helper->fb = buffer->fb;
+
+	fbi->fbops = &msm_fb_ops;
+	fbi->flags |= FBINFO_VIRTFB;
+
+	drm_fb_helper_fill_info(fbi, helper, sizes);
+
+	fbi->screen_buffer = map.vaddr;
+	fbi->screen_size = bo->size;
+	fbi->fix.smem_start = msm_framebuffer_phys(buffer->fb, 0);
+	fbi->fix.smem_len = bo->size;
+
+	return 0;
+}
+#endif
