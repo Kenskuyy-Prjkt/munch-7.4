@@ -5141,6 +5141,12 @@ static void _unregister_device(struct kgsl_device *device)
 
 int munch_force_devnode(const char *name, dev_t devno);
 
+/* Provided by the qseecom driver when built in. */
+__weak int munch_force_devnode(const char *name, dev_t devno)
+{
+	return -ENODEV;
+}
+
 static struct kgsl_device *kgsl_force_device;
 static dev_t kgsl_force_devno;
 static int kgsl_force_tries;
