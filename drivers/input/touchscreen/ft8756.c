@@ -544,10 +544,20 @@ static int ft8756_spi_probe(struct spi_device *spi)
 		return ret;
 	}
 
-	/* If the device follows a DRM panel, configure panel follower */
+	/*
+	 * If the device follows a DRM panel, configure panel follower.
+	 * Keep the IRQ disabled until panel_prepared() so the enable
+	 * there is balanced, and propagate -EPROBE_DEFER when the
+	 * panel has not probed yet instead of silently never
+	 * following it.
+	 */
 	if (drm_is_panel_follower(dev)) {
+		disable_irq(ts->irq);
 		ts->panel_follower.funcs = &ft8756_panel_follower_funcs;
-		devm_drm_panel_add_follower(dev, &ts->panel_follower);
+		ret = devm_drm_panel_add_follower(dev, &ts->panel_follower);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to follow panel\n");
 	}
 
 	ret = devm_device_add_group(dev, &ft8756_attr_group);
@@ -604,6 +614,9 @@ static int panel_prepared(struct drm_panel_follower *follower)
 {
 	struct ft8756_ts *ts = container_of(follower, struct ft8756_ts, panel_follower);
 
+	/* panel_unpreparing() put the chip to sleep: wake it first */
+	ft8756_reset(ts);
+	ts->sleeping = false;
 	enable_irq(ts->irq);
 
 	return 0;
@@ -614,6 +627,7 @@ static int panel_unpreparing(struct drm_panel_follower *follower)
 	struct ft8756_ts *ts = container_of(follower, struct ft8756_ts, panel_follower);
 
 	disable_irq(ts->irq);
+	ts->sleeping = true;
 
 	return ft8756_internal_pm_suspend(ts->dev);
 }
