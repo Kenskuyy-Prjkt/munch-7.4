@@ -69,6 +69,6 @@ struct drm_panel_notifier {
 #define drm_atomic_state_init drm_atomic_commit_init
 #define drm_atomic_state_put drm_atomic_commit_put
 #define drm_atomic_get_existing_crtc_state(state, crtc) \
-	drm_atomic_get_new_crtc_state(state, crtc)
+	drm_atomic_get_old_crtc_state(state, crtc)
 #define drm_wait_one_vblank(dev, pipe) \
 	drm_crtc_wait_one_vblank(drm_crtc_from_index(dev, pipe))
