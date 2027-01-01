@@ -380,18 +380,20 @@ int dsi_pwr_enable_regulator(struct dsi_regulator_info *regs, bool enable)
 			if (rc)
 				DSI_ERR("failed to enable regulators\n");
 		}
-		regs->refcount++;
+		if (!rc)
+			regs->refcount++;
 	} else {
 		if (regs->refcount == 0) {
 			DSI_ERR("Unbalanced regulator off:%s\n",
 					regs->vregs->vreg_name);
 		} else {
-			regs->refcount--;
-			if (regs->refcount == 0) {
+			if (regs->refcount == 1) {
 				rc = dsi_pwr_enable_vregs(regs, false);
 				if (rc)
 					DSI_ERR("failed to disable vregs\n");
 			}
+			if (!rc)
+				regs->refcount--;
 		}
 	}
 
