@@ -43,6 +43,7 @@
 #include <linux/of_address.h>
 #include <linux/kthread.h>
 #include <uapi/linux/sched/types.h>
+#include <drm/clients/drm_client_setup.h>
 #include <drm/drm_of.h>
 
 #include <drm/drm_managed.h>
@@ -762,6 +763,13 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 	if (ret)
 		goto fail;
 	priv->registered = true;
+
+	/*
+	 * Set up the in-kernel DRM clients (fbdev emulation / fbcon)
+	 * so the panel gets an initial modeset and brightness before
+	 * the HWC takes over, and a console is visible for bring-up.
+	 */
+	drm_client_setup(ddev, NULL);
 
 	if (kms && kms->funcs && kms->funcs->cont_splash_config) {
 		ret = kms->funcs->cont_splash_config(kms);
