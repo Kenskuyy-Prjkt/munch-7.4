@@ -5132,11 +5132,33 @@ static void _unregister_device(struct kgsl_device *device)
 			device_destroy(kgsl_driver.class,
 				MKDEV(MAJOR(kgsl_driver.major), minor));
 			kgsl_driver.devp[minor] = NULL;
+			device->dev = NULL;
 			break;
 		}
 	}
 	mutex_unlock(&kgsl_driver.devlock);
 }
+
+int munch_force_devnode(const char *name, dev_t devno);
+
+static struct kgsl_device *kgsl_force_device;
+static dev_t kgsl_force_devno;
+static int kgsl_force_tries;
+
+static void kgsl_force_devnode_work(struct work_struct *work)
+{
+	struct kgsl_device *device = kgsl_force_device;
+
+	if (!device || device->open_count > 0)
+		return;
+	pr_err("kgsl diag: opens=%d force devnode %s\n",
+	       device->open_count, device->name);
+	munch_force_devnode(device->name, kgsl_force_devno);
+	if (++kgsl_force_tries < 30)
+		schedule_delayed_work(to_delayed_work(work),
+				      msecs_to_jiffies(10000));
+}
+static DECLARE_DELAYED_WORK(kgsl_force_work, kgsl_force_devnode_work);
 
 static int _register_device(struct kgsl_device *device)
 {
@@ -5180,6 +5202,16 @@ static int _register_device(struct kgsl_device *device)
 	/* the DMA ops of a platform device are the direct ones */
 
 	dev_set_drvdata(&device->pdev->dev, device);
+	/*
+	 * Temporary bring-up hammer, same proven failure as qseecom:
+	 * the built-in probe's coldboot uevent can leave no usable
+	 * /dev/kgsl-3d0 node for HWC/gralloc. Force-create it once
+	 * userspace is up, repeating until the first open lands.
+	 */
+	kgsl_force_device = device;
+	kgsl_force_devno = dev;
+	kgsl_force_tries = 0;
+	schedule_delayed_work(&kgsl_force_work, msecs_to_jiffies(15000));
 	return 0;
 }
 

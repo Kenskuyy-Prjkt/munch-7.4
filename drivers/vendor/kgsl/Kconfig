@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config QCOM_KGSL
 	tristate "Qualcomm Technologies, Inc. 3D Graphics driver"
-	depends on ARCH_QCOM
+	depends on ARCH_QCOM && MUNCH_QSEECOM=y
 	select NVMEM_QCOM_QFPROM
 	select GENERIC_ALLOCATOR
 	select FW_LOADER
