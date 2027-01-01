@@ -284,6 +284,8 @@ static int gmu_iommu_cb_probe(struct gmu_device *gmu,
 	int ret;
 	int no_stall = 1;
 
+	if (!pdev)
+		return -EPROBE_DEFER;
 	dev = &pdev->dev;
 	ret = of_dma_configure(dev, node, true);
 	if (ret)
