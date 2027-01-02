@@ -336,9 +336,21 @@ struct fastrpc_channel_ctx {
 	const struct fastrpc_soc_data *soc_data;
 };
 
+struct fastrpc_device;
+
+struct fastrpc_alias {
+	struct miscdevice miscdev;
+	struct fastrpc_device *fdevice;
+	bool registered;
+};
+
 struct fastrpc_device {
 	struct fastrpc_channel_ctx *cctx;
 	struct miscdevice miscdev;
+	/* Vendor Android device names (adsprpc-smd etc.) for the same
+	 * channel; see fastrpc_device_register().
+	 */
+	struct fastrpc_alias alias[2];
 	bool secure;
 };
 
@@ -1862,14 +1874,12 @@ static int fastrpc_device_release(struct inode *inode, struct file *file)
 	return 0;
 }
 
-static int fastrpc_device_open(struct inode *inode, struct file *filp)
+static int fastrpc_open(struct file *filp, struct fastrpc_device *fdevice)
 {
 	struct fastrpc_channel_ctx *cctx;
-	struct fastrpc_device *fdevice;
 	struct fastrpc_user *fl = NULL;
 	unsigned long flags;
 
-	fdevice = miscdev_to_fdevice(filp->private_data);
 	cctx = fdevice->cctx;
 
 	fl = kzalloc_obj(*fl);
@@ -1905,6 +1915,19 @@ static int fastrpc_device_open(struct inode *inode, struct file *filp)
 	kref_init(&fl->refcount);
 
 	return 0;
+}
+
+static int fastrpc_device_open(struct inode *inode, struct file *filp)
+{
+	return fastrpc_open(filp, miscdev_to_fdevice(filp->private_data));
+}
+
+static int fastrpc_alias_open(struct inode *inode, struct file *filp)
+{
+	struct fastrpc_alias *alias =
+		container_of(filp->private_data, struct fastrpc_alias, miscdev);
+
+	return fastrpc_open(filp, alias->fdevice);
 }
 
 static int fastrpc_dmabuf_alloc(struct fastrpc_user *fl, char __user *argp)
@@ -2455,6 +2478,31 @@ static const struct file_operations fastrpc_fops = {
 	.compat_ioctl = fastrpc_device_ioctl,
 };
 
+/* Same release/ioctl as the main node; only open differs, to
+ * recover the fastrpc_device from the alias miscdevice.
+ */
+static const struct file_operations fastrpc_alias_fops = {
+	.open = fastrpc_alias_open,
+	.release = fastrpc_device_release,
+	.unlocked_ioctl = fastrpc_device_ioctl,
+	.compat_ioctl = fastrpc_device_ioctl,
+};
+
+static void fastrpc_device_deregister(struct fastrpc_device *fdev)
+{
+	int i;
+
+	if (!fdev)
+		return;
+	for (i = 0; i < ARRAY_SIZE(fdev->alias); i++) {
+		if (fdev->alias[i].registered) {
+			misc_deregister(&fdev->alias[i].miscdev);
+			fdev->alias[i].registered = false;
+		}
+	}
+	misc_deregister(&fdev->miscdev);
+}
+
 static int fastrpc_cb_probe(struct platform_device *pdev)
 {
 	struct fastrpc_channel_ctx *cctx;
@@ -2563,14 +2611,70 @@ static int fastrpc_device_register(struct device *dev, struct fastrpc_channel_ct
 		return -ENOMEM;
 
 	err = misc_register(&fdev->miscdev);
-	if (!err) {
-		if (is_secured)
-			cctx->secure_fdevice = fdev;
-		else
-			cctx->fdevice = fdev;
+	if (err)
+		return err;
+
+	if (is_secured)
+		cctx->secure_fdevice = fdev;
+	else
+		cctx->fdevice = fdev;
+
+	/*
+	 * Vendor Android daemons (adsprpcd/cdsprpcd/sscrpcd and
+	 * libadsprpc) open the downstream names, not fastrpc-<domain>:
+	 * adsprpc-smd[-secure], cdsprpc-smd[-secure], sdsprpc-smd.
+	 * Register them as aliases of the same channel with the same
+	 * file operations; the ioctl numbers are the downstream 'R'
+	 * ABI this driver already implements. ADSP only gets a secure
+	 * node here, so it also carries the plain name the vendor
+	 * ueventd lists. Alias failure is not fatal: the mainline
+	 * node still works.
+	 */
+	{
+		static const struct {
+			const char *domain;
+			const char *vendor;
+		} vendor_names[] = {
+			{ "adsp", "adsprpc-smd" },
+			{ "cdsp", "cdsprpc-smd" },
+			{ "sdsp", "sdsprpc-smd" },
+		};
+		const char *vendor = NULL;
+		int i, n = 0;
+
+		for (i = 0; i < ARRAY_SIZE(vendor_names); i++) {
+			if (!strcmp(domain, vendor_names[i].domain))
+				vendor = vendor_names[i].vendor;
+		}
+		if (!vendor)
+			return 0;
+
+		for (i = 0; i < ARRAY_SIZE(fdev->alias); i++) {
+			struct fastrpc_alias *alias = &fdev->alias[n];
+			bool secure_name = is_secured && i == 0;
+
+			if (i == 1 && !(is_secured &&
+					!strcmp(domain, "adsp")))
+				break;
+			alias->fdevice = fdev;
+			alias->miscdev.minor = MISC_DYNAMIC_MINOR;
+			alias->miscdev.fops = &fastrpc_alias_fops;
+			alias->miscdev.name = devm_kasprintf(dev, GFP_KERNEL,
+					"%s%s", vendor,
+					secure_name ? "-secure" : "");
+			if (!alias->miscdev.name)
+				break;
+			if (misc_register(&alias->miscdev)) {
+				dev_warn(dev, "failed to register %s\n",
+					 alias->miscdev.name);
+				break;
+			}
+			alias->registered = true;
+			n++;
+		}
 	}
 
-	return err;
+	return 0;
 }
 
 static int fastrpc_get_domain_id(const char *domain)
@@ -2791,10 +2895,8 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
 	return 0;
 
 err_deregister_fdev:
-	if (data->fdevice)
-		misc_deregister(&data->fdevice->miscdev);
-	if (data->secure_fdevice)
-		misc_deregister(&data->secure_fdevice->miscdev);
+	fastrpc_device_deregister(data->fdevice);
+	fastrpc_device_deregister(data->secure_fdevice);
 
 err_depopulate:
 	/*
@@ -2823,11 +2925,8 @@ static void fastrpc_rpmsg_remove(struct rpmsg_device *rpdev)
 	struct fastrpc_user *user;
 	unsigned long flags;
 
-	if (cctx->fdevice)
-		misc_deregister(&cctx->fdevice->miscdev);
-
-	if (cctx->secure_fdevice)
-		misc_deregister(&cctx->secure_fdevice->miscdev);
+	fastrpc_device_deregister(cctx->fdevice);
+	fastrpc_device_deregister(cctx->secure_fdevice);
 
 	/* No invocations past this point */
 	spin_lock_irqsave(&cctx->lock, flags);
