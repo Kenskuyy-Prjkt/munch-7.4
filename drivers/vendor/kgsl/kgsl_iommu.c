@@ -2820,7 +2820,8 @@ static int _kgsl_iommu_probe(struct kgsl_device *device,
 	}
 
 	if (iommu_node &&
-		of_device_is_compatible(iommu_node, "qcom,qsmmu-v500"))
+		(of_device_is_compatible(iommu_node, "qcom,qsmmu-v500") ||
+		 of_device_is_compatible(iommu_node, "qcom,adreno-smmu")))
 		device->mmu.subtype = KGSL_IOMMU_SMMU_V500;
 
 	return 0;

@@ -2604,8 +2604,10 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 		memset(&info, 0x0, sizeof(info));
 		rc = dsi_display_get_info(NULL, &info, display);
 		if (rc) {
-			SDE_ERROR("dsi get_info %d failed\n", i);
+			SDE_ERROR("dsi get_info %d failed, splash off\n", i);
+			splash_display->cont_splash_enabled = false;
 			encoder = NULL;
+			rc = 0;
 			continue;
 		}
 		SDE_DEBUG("info.is_connected = %s, info.display_type = %d\n",
@@ -2679,8 +2681,11 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 		crtc->state->active = true;
 		rc = drm_atomic_set_mode_for_crtc(crtc->state, drm_mode);
 		if (rc) {
-			SDE_ERROR("Failed: set mode for crtc. rc = %d\n", rc);
-			return rc;
+			SDE_ERROR("Failed: set mode for crtc, splash off. rc = %d\n", rc);
+			splash_display->cont_splash_enabled = false;
+			crtc->state->active = false;
+			rc = 0;
+			continue;
 		}
 		drm_mode_copy(&crtc->state->adjusted_mode, drm_mode);
 		drm_mode_copy(&crtc->mode, drm_mode);
@@ -2702,8 +2707,9 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 		rc = _sde_kms_update_planes_for_cont_splash(sde_kms,
 				splash_display, crtc);
 		if (rc) {
-			SDE_ERROR("Failed: updating plane status rc=%d\n", rc);
-			return rc;
+			SDE_ERROR("Failed: updating plane status, splash off rc=%d\n", rc);
+			splash_display->cont_splash_enabled = false;
+			rc = 0;
 		}
 	}
 

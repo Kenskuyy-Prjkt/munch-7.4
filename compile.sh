@@ -47,14 +47,18 @@ make O="$OUT_DIR" ARCH=arm64 LLVM=1 munch_defconfig
 KCONFIG_CONFIG="$OUT_DIR/.config" scripts/kconfig/merge_config.sh -m \
     "$OUT_DIR/.config" arch/arm64/configs/munch-android.config
 make O="$OUT_DIR" ARCH=arm64 LLVM=1 olddefconfig
-# Fail before packaging a diagnostic image with no console client.
-for option in QCOM_SDE_DISPLAY QCOM_KGSL DRM_CLIENT_SETUP \
-              DRM_CLIENT_DEFAULT_FBDEV FRAMEBUFFER_CONSOLE; do
+# Fail before packaging if dependencies removed a required built-in.
+for option in SCSI_UFS_QCOM QCOM_KGSL QCOM_SDE_DISPLAY MUNCH_QSEECOM \
+              QCOM_WDT PSTORE_RAM USB_DWC3 BOOT_CONFIG \
+              SND_SOC_SIMPLE_MUX REGULATOR_QCOM_USB_VBUS \
+              DRM_CLIENT_SETUP DRM_CLIENT_DEFAULT_FBDEV FRAMEBUFFER_CONSOLE; do
     grep -qx "CONFIG_${option}=y" "$OUT_DIR/.config" || {
         echo "Missing built-in CONFIG_$option" >&2
+        grep -E "^#? ?CONFIG_${option}[= ]" "$OUT_DIR/.config" >&2 || true
         exit 1
     }
 done
+echo "Critical built-in config verified"
 # Use ccache when available so rebuilds stay fast.
 CC_ARG=()
 command -v ccache >/dev/null 2>&1 && CC_ARG=(CC="ccache clang")
@@ -110,15 +114,18 @@ dump_boot;
 # keep the in-kernel client active on a later normal boot.
 patch_cmdline msm_drm.boot_fbcon msm_drm.boot_fbcon=@FBCON@;
 patch_cmdline clk_ignore_unused clk_ignore_unused;
+# Bring-up only. Late cleanup can drop the panel rails before HWC starts.
+patch_cmdline regulator_ignore_unused regulator_ignore_unused;
 patch_cmdline firmware_class.path firmware_class.path=/vendor/firmware;
 # Match whole keys so console, loglevel and reboot cannot alter
 # androidboot.console, ignore_loglevel or init_fatal_reboot_target.
 set_boot_arg() {
-  local key="$1" val="$2" f;
+  local key="$1" val="$2" pattern f;
+  pattern=$(echo "$key" | sed 's/[.]/[.]/g');
   f="$SPLITIMG/cmdline.txt";
   [ -f "$f" ] || f="$SPLITIMG/header";
-  if grep -Eq "(^cmdline=|^| )${key}=" "$f"; then
-    sed -i -E "s/(^cmdline=|^| )${key}=[^ ]*/\\1${key}=${val}/g" "$f";
+  if grep -Eq "(^cmdline=|^| )${pattern}=" "$f"; then
+    sed -i -E "s/(^cmdline=|^| )${pattern}=[^ ]*/\\1${key}=${val}/g" "$f";
   elif [ "$f" = "$SPLITIMG/header" ]; then
     sed -i "/^cmdline=/s/$/ ${key}=${val}/" "$f";
   else
@@ -129,6 +136,14 @@ set_boot_arg console tty0;
 patch_cmdline ignore_loglevel ignore_loglevel;
 set_boot_arg loglevel 8;
 set_boot_arg reboot panic_warm;
+set_boot_arg androidboot.hardware qcom;
+set_boot_arg androidboot.bootdevice 1d84000.ufshc;
+set_boot_arg androidboot.console ttyMSM0;
+set_boot_arg loop.max_part 7;
+set_boot_arg swiotlb 2048;
+set_boot_arg androidboot.memcg 1;
+set_boot_arg cgroup.memory nokmem,nosocket;
+set_boot_arg service_locator.enable 1;
 patch_cmdline printk.devkmsg printk.devkmsg=on;
 patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufshc;
 patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;

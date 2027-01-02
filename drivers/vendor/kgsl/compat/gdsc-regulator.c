@@ -19,23 +19,50 @@ struct kgsl_gdsc {
 	struct device *dev;
 	struct device *pd_dev;
 	bool enabled;
+	/* Runtime PM reference for the bootloader display. */
+	bool held;
 };
+
+static void kgsl_gdsc_release_mdss_vote(void *data)
+{
+	struct kgsl_gdsc *gdsc = data;
+
+	if (gdsc->held || gdsc->enabled) {
+		gdsc->held = false;
+		gdsc->enabled = false;
+		pm_runtime_put_sync(gdsc->dev);
+	}
+}
 
 static int kgsl_gdsc_enable(struct regulator_dev *rdev)
 {
 	struct kgsl_gdsc *gdsc = rdev_get_drvdata(rdev);
-	int ret = pm_runtime_resume_and_get(gdsc->dev);
+	int ret;
 
-	if (!ret)
-		gdsc->enabled = true;
-	return ret;
+	if (gdsc->enabled)
+		return 0;
+
+	/* Transfer the probe reference to the first consumer. */
+	if (gdsc->held) {
+		gdsc->held = false;
+	} else {
+		ret = pm_runtime_resume_and_get(gdsc->dev);
+		if (ret)
+			return ret;
+	}
+	gdsc->enabled = true;
+	return 0;
 }
 
 static int kgsl_gdsc_disable(struct regulator_dev *rdev)
 {
 	struct kgsl_gdsc *gdsc = rdev_get_drvdata(rdev);
-	int ret = pm_runtime_put_sync(gdsc->dev);
+	int ret;
 
+	if (!gdsc->enabled)
+		return 0;
+
+	ret = pm_runtime_put_sync(gdsc->dev);
 	gdsc->enabled = false;
 	return ret < 0 ? ret : 0;
 }
@@ -124,6 +151,18 @@ static int kgsl_gdsc_probe(struct platform_device *pdev)
 	init_data->constraints.valid_modes_mask |=
 		REGULATOR_MODE_FAST | REGULATOR_MODE_NORMAL;
 	config.init_data = init_data;
+
+	/* Hold MDSS across sync_state before publishing the regulator. */
+	if (of_property_read_bool(dev->of_node, "qcom,keep-pm-domain-attached")) {
+		ret = pm_runtime_resume_and_get(gdsc->dev);
+		if (ret)
+			return ret;
+
+		gdsc->held = true;
+		ret = devm_add_action_or_reset(dev, kgsl_gdsc_release_mdss_vote, gdsc);
+		if (ret)
+			return ret;
+	}
 
 	rdev = devm_regulator_register(dev, &gdsc->desc, &config);
 	return PTR_ERR_OR_ZERO(rdev);

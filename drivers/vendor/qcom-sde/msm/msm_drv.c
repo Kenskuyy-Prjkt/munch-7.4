@@ -771,8 +771,9 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 	if (kms && kms->funcs && kms->funcs->cont_splash_config) {
 		ret = kms->funcs->cont_splash_config(kms);
 		if (ret) {
-			dev_err(dev, "kms cont_splash config failed.\n");
-			goto fail;
+			/* Keep the registered device for a fresh modeset. */
+			dev_warn(dev, "continuing without splash (%d)\n", ret);
+			ret = 0;
 		}
 	}
 
