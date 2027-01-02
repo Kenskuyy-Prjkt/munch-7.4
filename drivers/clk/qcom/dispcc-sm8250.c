@@ -1457,9 +1457,21 @@ static int disp_cc_sm8250_probe(struct platform_device *pdev)
 	if (!ret && of_device_is_compatible(pdev->dev.of_node, "qcom,sm8250-dispcc"))
 		ret = disp_cc_sm8250_mdp_vote(&pdev->dev);
 
-	pm_runtime_put(&pdev->dev);
+	if (ret) {
+		pm_runtime_put(&pdev->dev);
+		return ret;
+	}
 
-	return ret;
+	/*
+	 * Temporary bring-up: keep the controller runtime-active.
+	 * Runtime-suspending it drops the MMCX performance vote the
+	 * MDP clock notifier placed (genpd drops the performance
+	 * state on suspend and the notifier only records the level
+	 * while suspended), leaving MDP at the LOW_SVS floor during
+	 * the splash/fbcon window. The SDE node has no MMCX vote of
+	 * its own to replace it.
+	 */
+	return 0;
 }
 
 static struct platform_driver disp_cc_sm8250_driver = {
