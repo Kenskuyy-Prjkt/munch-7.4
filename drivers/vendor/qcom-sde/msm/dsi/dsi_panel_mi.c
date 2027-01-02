@@ -916,13 +916,26 @@ int dsi_panel_esd_irq_ctrl(struct dsi_panel *panel,
 int dsi_panel_esd_irq_ctrl_locked(struct dsi_panel *panel,
 				bool enable)
 {
-	/*
-	 * Candy's panel DT gives an ESD error GPIO, but no IRQ handler
-	 * is ever requested for it in this port. Enabling an IRQ with
-	 * no handler (and poking desc->istate directly) cannot deliver
-	 * ESD recovery and only risks spurious wakeups, so keep the
-	 * control a no-op until a real handler exists.
-	 */
+	struct dsi_panel_mi_cfg *mi_cfg;
+
+	if (!panel || !panel->panel_initialized) {
+		pr_err("Panel not ready!\n");
+		return -EINVAL;
+	}
+
+	mi_cfg = &panel->mi_cfg;
+	if (!gpio_is_valid(mi_cfg->esd_err_irq_gpio) || !mi_cfg->esd_err_irq)
+		return 0;
+
+	if (enable && !mi_cfg->esd_err_enabled) {
+		enable_irq_wake(mi_cfg->esd_err_irq);
+		enable_irq(mi_cfg->esd_err_irq);
+		mi_cfg->esd_err_enabled = true;
+	} else if (!enable && mi_cfg->esd_err_enabled) {
+		disable_irq_wake(mi_cfg->esd_err_irq);
+		disable_irq_nosync(mi_cfg->esd_err_irq);
+		mi_cfg->esd_err_enabled = false;
+	}
 	return 0;
 }
 
