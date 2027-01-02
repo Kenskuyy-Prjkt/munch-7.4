@@ -261,10 +261,11 @@ static void kgsl_iommu_add_global(struct kgsl_mmu *mmu,
 
 	memdesc->priv |= KGSL_MEMDESC_GLOBAL;
 
-	global_pt_entries[global_pt_count].memdesc = memdesc;
-	strlcpy(global_pt_entries[global_pt_count].name, name,
-			sizeof(global_pt_entries[global_pt_count].name));
-	global_pt_count++;
+	global_pt_entries[slot].memdesc = memdesc;
+	strlcpy(global_pt_entries[slot].name, name,
+			sizeof(global_pt_entries[slot].name));
+	if (slot == global_pt_count)
+		global_pt_count++;
 }
 
 static struct kgsl_memdesc *kgsl_iommu_get_qdss_global_entry(void)
