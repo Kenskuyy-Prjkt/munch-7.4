@@ -315,6 +315,7 @@
 		cont_splash_mem: cont_splash_region@9c000000 {
 			reg = <0x0 0x9c000000 0x0 0x2300000>;
 			label = "cont_splash_region";
+			no-map;
 		};
 
 		/* keeps the kernel log over a forced reboot, see /sys/fs/pstore */
@@ -327,7 +328,7 @@
 			no-map;
 		};
 
-		disp_rdump_mem: memory@b0400000 {
+		disp_rdump_mem: disp_rdump_region@b0400000 {
 			reg = <0x0 0xb0400000 0x0 0x200000>;
 			no-map;
 		};
