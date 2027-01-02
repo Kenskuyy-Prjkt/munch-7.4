@@ -19,6 +19,8 @@ struct kgsl_gdsc {
 	struct device *dev;
 	struct device *pd_dev;
 	bool enabled;
+	/* probe-time runtime PM reference, dropped on first disable */
+	bool held;
 };
 
 static int kgsl_gdsc_enable(struct regulator_dev *rdev)
@@ -36,6 +38,11 @@ static int kgsl_gdsc_disable(struct regulator_dev *rdev)
 	struct kgsl_gdsc *gdsc = rdev_get_drvdata(rdev);
 	int ret = pm_runtime_put_sync(gdsc->dev);
 
+	/* First disable hands the domain back to normal runtime PM */
+	if (gdsc->held) {
+		gdsc->held = false;
+		pm_runtime_put_sync(gdsc->dev);
+	}
 	gdsc->enabled = false;
 	return ret < 0 ? ret : 0;
 }
@@ -126,7 +133,26 @@ static int kgsl_gdsc_probe(struct platform_device *pdev)
 	config.init_data = init_data;
 
 	rdev = devm_regulator_register(dev, &gdsc->desc, &config);
-	return PTR_ERR_OR_ZERO(rdev);
+	if (IS_ERR(rdev))
+		return PTR_ERR(rdev);
+
+	/*
+	 * qcom,keep-pm-domain-attached only skipped the detach above;
+	 * nothing held the domain on, so genpd sync_state could
+	 * collapse it (MDSS_GDSC) before the first regulator enable
+	 * and lose the bootloader display state. Take a runtime PM
+	 * reference now; the first regulator disable drops it.
+	 * Temporary bring-up hold.
+	 */
+	if (of_property_read_bool(dev->of_node,
+				  "qcom,keep-pm-domain-attached")) {
+		ret = pm_runtime_resume_and_get(gdsc->dev);
+		if (ret)
+			return ret;
+		gdsc->held = true;
+		dev_info(dev, "holding power domain until first disable\n");
+	}
+	return 0;
 }
 
 static const struct of_device_id kgsl_gdsc_match[] = {
