@@ -96,6 +96,19 @@ ui_print "Installing to vendor_boot partition...";
 BLOCK=/dev/block/bootdevice/by-name/vendor_boot;
 reset_ak;
 dump_boot;
+# ABL replaces chosen/bootargs with the vendor_boot cmdline and
+# CONFIG_CMDLINE_FROM_BOOTLOADER makes the kernel ignore its built-in
+# cmdline, so the DTS/CONFIG_CMDLINE values never reach the kernel on
+# this flash path: SELinux stays enforcing against vendor sepolicy
+# labels and unused clocks get gated. Patch them into the vendor_boot
+# header cmdline instead. patch_cmdline replaces the matching token
+# or appends the replacement when absent; the leading space on the
+# console entry keeps it from matching androidboot.console=ttyMSM0.
+patch_cmdline androidboot.selinux androidboot.selinux=permissive;
+patch_cmdline clk_ignore_unused clk_ignore_unused;
+patch_cmdline firmware_class.path firmware_class.path=/vendor/firmware;
+patch_cmdline " console=" " console=tty0";
+patch_cmdline loglevel loglevel=8;
 write_boot;
 # AnyKernel3 do.modules only pushes *.ko and only remounts
 # system/vendor/product rw, so modules/vendor_dlkm/* never lands on
