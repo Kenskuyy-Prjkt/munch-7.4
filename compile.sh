@@ -120,6 +120,7 @@ patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufsh
 patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;
 patch_cmdline androidboot.usbcontroller androidboot.usbcontroller=a600000.dwc3;
 patch_cmdline androidboot.init_fatal_reboot_target androidboot.init_fatal_reboot_target=recovery;
+patch_cmdline reboot reboot=panic_warm;
 write_boot;
 # AnyKernel3 do.modules only pushes *.ko and only remounts
 # system/vendor/product rw, so modules/vendor_dlkm/* never lands on
