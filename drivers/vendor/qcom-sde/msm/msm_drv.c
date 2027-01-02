@@ -43,6 +43,7 @@
 #include <linux/of_address.h>
 #include <linux/kthread.h>
 #include <uapi/linux/sched/types.h>
+#include <drm/clients/drm_client_setup.h>
 #include <drm/drm_of.h>
 
 #include <drm/drm_managed.h>
@@ -153,6 +154,10 @@ module_param(dumpstate, bool, 0600);
 static bool modeset = true;
 MODULE_PARM_DESC(modeset, "Use kernel modesetting [KMS] (1=on (default), 0=disable)");
 module_param(modeset, bool, 0600);
+
+static bool boot_fbcon;
+module_param(boot_fbcon, bool, 0444);
+MODULE_PARM_DESC(boot_fbcon, "Start an SDE console before Android for boot diagnostics");
 
 /*
  * Util/helpers:
@@ -784,17 +789,13 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 		}
 	}
 
-	/*
-	 * No in-kernel DRM client (fbdev/fbcon) setup here: the
-	 * booting 6.18 tree does not take that path, HWC performs
-	 * the first modeset and holds the SDE power vote. A fbcon
-	 * commit against the cont-splash state can leave the panel
-	 * half-enabled with brightness still gated at zero.
-	 */
-	pr_emerg("munch-diag: sde bind complete, HWC modeset first\n");
+	/* Normally Android takes over the splash and sets the first mode. */
+	if (boot_fbcon)
+		drm_client_setup(ddev, NULL);
 
 	drm_kms_helper_poll_init(ddev);
-	dev_info(dev, "msm_drm: display bind complete\n");
+	dev_info(dev, "munch: SDE bind complete, first modeset by %s\n",
+		 boot_fbcon ? "fbcon" : "HWC");
 
 	return 0;
 

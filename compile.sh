@@ -2,7 +2,7 @@
 # munch mainline 7.4 standalone build + AnyKernel3 packaging.
 #
 # Usage:
-#   ./compile.sh              build Image/dtbs/modules, then package zip
+#   No options: build once and package the HWC and fbcon test zips
 #   ./compile.sh --build-only build only, no AnyKernel3 zip
 #
 # AnyKernel3 lives outside this repo, next to the kernel folder
@@ -47,6 +47,14 @@ make O="$OUT_DIR" ARCH=arm64 LLVM=1 munch_defconfig
 KCONFIG_CONFIG="$OUT_DIR/.config" scripts/kconfig/merge_config.sh -m \
     "$OUT_DIR/.config" arch/arm64/configs/munch-android.config
 make O="$OUT_DIR" ARCH=arm64 LLVM=1 olddefconfig
+# Fail before packaging a diagnostic image with no console client.
+for option in QCOM_SDE_DISPLAY QCOM_KGSL DRM_CLIENT_SETUP \
+              DRM_CLIENT_DEFAULT_FBDEV FRAMEBUFFER_CONSOLE; do
+    grep -qx "CONFIG_${option}=y" "$OUT_DIR/.config" || {
+        echo "Missing built-in CONFIG_$option" >&2
+        exit 1
+    }
+done
 # Use ccache when available so rebuilds stay fast.
 CC_ARG=()
 command -v ccache >/dev/null 2>&1 && CC_ARG=(CC="ccache clang")
@@ -70,11 +78,11 @@ fi
 # Write the munch AnyKernel3 installer. The DTB lives in vendor_boot on
 # this device, so the kernel and DTB are written to boot first and then
 # to vendor_boot, the same two-stage mechanism the E404 reference uses.
-cat > "$AK3_DIR/anykernel.sh" <<'AK3EOF'
+cat > "$OUT_DIR/anykernel.sh.in" <<'AK3EOF'
 # AnyKernel3 Ramdisk Mod Script
 # osm0sis @ xda-developers
 properties() { '
-kernel.string=munch mainline 7.4
+kernel.string=munch mainline 7.4 SDE @MODE@
 do.devicecheck=1
 do.modules=0
 do.systemless=0
@@ -98,24 +106,29 @@ reset_ak;
 dump_boot;
 # ABL uses the vendor_boot header. Keep display clocks running until
 # the SDE driver takes over. Leave the ROM's security policy alone.
+# Set both values explicitly so a previous diagnostic install cannot
+# keep the in-kernel client active on a later normal boot.
+patch_cmdline msm_drm.boot_fbcon msm_drm.boot_fbcon=@FBCON@;
 patch_cmdline clk_ignore_unused clk_ignore_unused;
 patch_cmdline firmware_class.path firmware_class.path=/vendor/firmware;
-# patch_cmdline cannot take a leading-space match (its cut yields an
-# empty match and the sed fails silently), so rewrite the console=
-# token directly, anchored so androidboot.console= is untouched.
-for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
-  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )console=[^ ]*/\1console=tty0/' "$f";
-done;
-grep -Eq '(^| )console=tty0' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline console=tty0 console=tty0;
+# Match whole keys so console, loglevel and reboot cannot alter
+# androidboot.console, ignore_loglevel or init_fatal_reboot_target.
+set_boot_arg() {
+  local key="$1" val="$2" f;
+  f="$SPLITIMG/cmdline.txt";
+  [ -f "$f" ] || f="$SPLITIMG/header";
+  if grep -Eq "(^cmdline=|^| )${key}=" "$f"; then
+    sed -i -E "s/(^cmdline=|^| )${key}=[^ ]*/\\1${key}=${val}/g" "$f";
+  elif [ "$f" = "$SPLITIMG/header" ]; then
+    sed -i "/^cmdline=/s/$/ ${key}=${val}/" "$f";
+  else
+    echo "$(cat "$f") ${key}=${val}" > "$f";
+  fi;
+}
+set_boot_arg console tty0;
 patch_cmdline ignore_loglevel ignore_loglevel;
-# anchored: unanchored patch_cmdline loglevel/reboot also matches
-# inside ignore_loglevel / init_fatal_reboot_target and corrupts it
-for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
-  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )loglevel=[^ ]*/\1loglevel=8/' "$f";
-  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )reboot=[^ ]*/\1reboot=panic_warm/' "$f";
-done;
-grep -Eq '(^| )loglevel=8' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline loglevel=8 loglevel=8;
-grep -Eq '(^| )reboot=panic_warm' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline reboot=panic_warm reboot=panic_warm;
+set_boot_arg loglevel 8;
+set_boot_arg reboot panic_warm;
 patch_cmdline printk.devkmsg printk.devkmsg=on;
 patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufshc;
 patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;
@@ -198,8 +211,19 @@ for fname in ('modules.load', 'modules.load.recovery'):
 PYEOF
 echo "Modules packaged: $(find "$AK3_DIR/modules" -name '*.ko' | wc -l)"
 
-ZIP_NAME="munch-7.4-$(date "+%Y%m%d-%H%M%S").zip"
+# Both packages use identical kernel, device tree and modules. Only the
+# diagnostic installer requests a kernel modeset on the SDE device.
 cd "$AK3_DIR"
-zip -r9 "$OUT_DIR/$ZIP_NAME" META-INF tools Image dtb dtbo.img anykernel.sh modules >/dev/null
-echo "Flashable zip: $OUT_DIR/$ZIP_NAME"
-echo "Note: boot is unproven. Test with fastboot boot before flashing."
+stamp=$(date "+%Y%m%d-%H%M%S")
+for mode in hwc fbcon; do
+    fbcon=0
+    if [[ "$mode" == fbcon ]]; then
+        fbcon=1
+    fi
+    sed -e "s/@MODE@/$mode/g" -e "s/@FBCON@/$fbcon/g" \
+        "$OUT_DIR/anykernel.sh.in" > anykernel.sh
+    ZIP_NAME="munch-7.4-$stamp-$mode.zip"
+    zip -r9 "$OUT_DIR/$ZIP_NAME" META-INF tools Image dtb dtbo.img anykernel.sh modules >/dev/null
+    echo "Flashable zip: $OUT_DIR/$ZIP_NAME"
+done
+echo "Back up boot, vendor_boot and dtbo. Test hwc first, fbcon for diagnostics."
