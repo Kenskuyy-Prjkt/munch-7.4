@@ -471,6 +471,13 @@ static int fw_decompress_xz(struct device *dev, struct fw_priv *fw_priv,
 static char fw_path_para[256];
 static const char * const fw_path[] = {
 	fw_path_para,
+	/* Android vendor firmware locations: modem partition mounted
+	 * at /vendor/firmware_mnt (adsp/cdsp/slpi/venus .mbn in image/),
+	 * flat blobs in /vendor/firmware (a650_zap.mdt, tfa98xx.cnt).
+	 */
+	"/vendor/firmware_mnt/image",
+	"/vendor/firmware",
+	"/odm/firmware",
 	"/lib/firmware/updates/" UTS_RELEASE,
 	"/lib/firmware/updates",
 	"/lib/firmware/" UTS_RELEASE,
@@ -494,7 +501,7 @@ fw_get_filesystem_firmware(struct device *device, struct fw_priv *fw_priv,
 					     const void *in_buffer))
 {
 	size_t size;
-	int i, len, maxlen = 0;
+	int i, len, maxlen = 0, pass;
 	int rc = -ENOENT;
 	char *path, *nt = NULL;
 	size_t msize = INT_MAX;
@@ -511,7 +518,13 @@ fw_get_filesystem_firmware(struct device *device, struct fw_priv *fw_priv,
 		return -ENOMEM;
 
 	wait_for_initramfs();
+	for (pass = 0; pass < 2 && rc < 0; pass++)
 	for (i = 0; i < ARRAY_SIZE(fw_path); i++) {
+		const char *fw_name = pass ? kbasename(fw_priv->fw_name)
+					   : fw_priv->fw_name;
+
+		if (pass && fw_name == fw_priv->fw_name)
+			break;
 		size_t file_size = 0;
 		size_t *file_size_ptr = NULL;
 
@@ -528,8 +541,7 @@ fw_get_filesystem_firmware(struct device *device, struct fw_priv *fw_priv,
 		}
 
 		len = snprintf(path, PATH_MAX, "%.*s/%s%s",
-			       maxlen, fw_path[i],
-			       fw_priv->fw_name, suffix);
+			       maxlen, fw_path[i], fw_name, suffix);
 		if (len >= PATH_MAX) {
 			rc = -ENAMETOOLONG;
 			break;
