@@ -130,15 +130,18 @@ if mount -o rw /dev/block/mapper/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null |
   umount /tmp/vendor_dlkm;
 elif mount -o rw /dev/block/mapper/vendor$SLOT /tmp/vendor_dlkm 2>/dev/null; then
   # No vendor_dlkm partition (vendor 4.19 ROMs keep everything
-  # built-in): stage the modules under vendor/vendor_dlkm so the
-  # set is at least present and labelled for init/libmodprobe.
-  ui_print "No vendor_dlkm partition, staging modules in vendor...";
-  rm -rf /tmp/vendor_dlkm/vendor_dlkm/lib/modules;
-  mkdir -p /tmp/vendor_dlkm/vendor_dlkm/lib/modules;
-  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/vendor_dlkm/lib/modules/;
-  chown -R 0:0 /tmp/vendor_dlkm/vendor_dlkm/lib/modules;
-  chmod 644 /tmp/vendor_dlkm/vendor_dlkm/lib/modules/*;
-  chcon -R u:object_r:vendor_file:s0 /tmp/vendor_dlkm/vendor_dlkm/lib/modules 2>/dev/null;
+  # built-in and have no vendor_dlkm in the partition list): init
+  # looks for modules.load in vendor_dlkm/odm_dlkm/vendor
+  # lib/modules, never in vendor/vendor_dlkm, so stage into
+  # /vendor/lib/modules, the path init and netmgrd modprobe use.
+  # The vendor .ko there cannot load on this kernel anyway.
+  ui_print "No vendor_dlkm partition, staging modules in vendor/lib/modules...";
+  rm -rf /tmp/vendor_dlkm/lib/modules;
+  mkdir -p /tmp/vendor_dlkm/lib/modules;
+  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/lib/modules/;
+  chown -R 0:0 /tmp/vendor_dlkm/lib/modules;
+  chmod 644 /tmp/vendor_dlkm/lib/modules/*;
+  chcon -R u:object_r:vendor_file:s0 /tmp/vendor_dlkm/lib/modules 2>/dev/null;
   umount /tmp/vendor_dlkm;
 else
   ui_print "WARNING: vendor_dlkm mount failed, modules not installed!";
