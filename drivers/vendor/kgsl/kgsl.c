@@ -5122,23 +5122,6 @@ struct kgsl_driver kgsl_driver  = {
 };
 EXPORT_SYMBOL(kgsl_driver);
 
-static void _unregister_device(struct kgsl_device *device)
-{
-	int minor;
-
-	mutex_lock(&kgsl_driver.devlock);
-	for (minor = 0; minor < ARRAY_SIZE(kgsl_driver.devp); minor++) {
-		if (device == kgsl_driver.devp[minor]) {
-			device_destroy(kgsl_driver.class,
-				MKDEV(MAJOR(kgsl_driver.major), minor));
-			kgsl_driver.devp[minor] = NULL;
-			device->dev = NULL;
-			break;
-		}
-	}
-	mutex_unlock(&kgsl_driver.devlock);
-}
-
 int munch_force_devnode(const char *name, dev_t devno);
 
 /* Provided by the qseecom driver when built in. */
@@ -5155,7 +5138,7 @@ static void kgsl_force_devnode_work(struct work_struct *work)
 {
 	struct kgsl_device *device = kgsl_force_device;
 
-	if (!device || device->open_count > 0)
+	if (!device)
 		return;
 	pr_err("kgsl diag: opens=%d force devnode %s\n",
 	       device->open_count, device->name);
@@ -5165,6 +5148,26 @@ static void kgsl_force_devnode_work(struct work_struct *work)
 				      msecs_to_jiffies(10000));
 }
 static DECLARE_DELAYED_WORK(kgsl_force_work, kgsl_force_devnode_work);
+
+static void _unregister_device(struct kgsl_device *device)
+{
+	int minor;
+
+	cancel_delayed_work_sync(&kgsl_force_work);
+	kgsl_force_device = NULL;
+
+	mutex_lock(&kgsl_driver.devlock);
+	for (minor = 0; minor < ARRAY_SIZE(kgsl_driver.devp); minor++) {
+		if (device == kgsl_driver.devp[minor]) {
+			device_destroy(kgsl_driver.class,
+				MKDEV(MAJOR(kgsl_driver.major), minor));
+			kgsl_driver.devp[minor] = NULL;
+			device->dev = NULL;
+			break;
+		}
+	}
+	mutex_unlock(&kgsl_driver.devlock);
+}
 
 static int _register_device(struct kgsl_device *device)
 {
@@ -5217,7 +5220,7 @@ static int _register_device(struct kgsl_device *device)
 	kgsl_force_device = device;
 	kgsl_force_devno = dev;
 	kgsl_force_tries = 0;
-	schedule_delayed_work(&kgsl_force_work, msecs_to_jiffies(15000));
+	schedule_delayed_work(&kgsl_force_work, msecs_to_jiffies(5000));
 	return 0;
 }
 
