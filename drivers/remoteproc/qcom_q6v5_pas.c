@@ -139,6 +139,8 @@ struct qcom_pas {
 
 	struct kobject *boot_kobj;
 	struct kobj_attribute boot_attr;
+	struct kobj_attribute ssr_attr;
+	char ssr_level[32];
 	struct qcom_rproc_glink glink_subdev;
 	struct qcom_rproc_subdev smd_subdev;
 	struct qcom_rproc_pdm pdm_subdev;
@@ -946,6 +948,36 @@ static ssize_t qcom_pas_boot_store(struct kobject *kobj,
 	return count;
 }
 
+static ssize_t qcom_pas_ssr_show(struct kobject *kobj,
+				 struct kobj_attribute *attr, char *buf)
+{
+	struct qcom_pas *pas = container_of(attr, struct qcom_pas, ssr_attr);
+
+	return sysfs_emit(buf, "%s\n",
+			  pas->ssr_level[0] ? pas->ssr_level : "ALL_ENABLE");
+}
+
+static ssize_t qcom_pas_ssr_store(struct kobject *kobj,
+				  struct kobj_attribute *attr,
+				  const char *buf, size_t count)
+{
+	struct qcom_pas *pas = container_of(attr, struct qcom_pas, ssr_attr);
+
+	/*
+	 * Vendor ssr_setup writes the subsystem restart level
+	 * (persist.vendor.ssr.restart_level, e.g. ALL_ENABLE) to
+	 * /sys/kernel/boot_<name>/ssr. Keep the string for readback
+	 * and map the disable levels onto remoteproc recovery;
+	 * anything else leaves recovery enabled.
+	 */
+	strscpy(pas->ssr_level, buf, sizeof(pas->ssr_level));
+	memmove(pas->ssr_level, strim(pas->ssr_level),
+		strlen(strim(pas->ssr_level)) + 1);
+	pas->rproc->recovery_disabled =
+		strstr(pas->ssr_level, "DISABLE") != NULL;
+	return count;
+}
+
 static void qcom_pas_boot_sysfs_init(struct qcom_pas *pas, const char *name)
 {
 	char *kname;
@@ -968,7 +1000,15 @@ static void qcom_pas_boot_sysfs_init(struct qcom_pas *pas, const char *name)
 	pas->boot_attr.show = qcom_pas_boot_show;
 	pas->boot_attr.store = qcom_pas_boot_store;
 
-	if (sysfs_create_file(pas->boot_kobj, &pas->boot_attr.attr)) {
+	sysfs_attr_init(&pas->ssr_attr.attr);
+	pas->ssr_attr.attr.name = "ssr";
+	pas->ssr_attr.attr.mode = 0664;
+	pas->ssr_attr.show = qcom_pas_ssr_show;
+	pas->ssr_attr.store = qcom_pas_ssr_store;
+
+	if (sysfs_create_file(pas->boot_kobj, &pas->boot_attr.attr) ||
+	    sysfs_create_file(pas->boot_kobj, &pas->ssr_attr.attr)) {
+		sysfs_remove_file(pas->boot_kobj, &pas->boot_attr.attr);
 		kobject_put(pas->boot_kobj);
 		pas->boot_kobj = NULL;
 	}
@@ -1140,6 +1180,7 @@ static void qcom_pas_remove(struct platform_device *pdev)
 	struct qcom_pas *pas = platform_get_drvdata(pdev);
 
 	if (pas->boot_kobj) {
+		sysfs_remove_file(pas->boot_kobj, &pas->ssr_attr.attr);
 		sysfs_remove_file(pas->boot_kobj, &pas->boot_attr.attr);
 		kobject_put(pas->boot_kobj);
 	}
