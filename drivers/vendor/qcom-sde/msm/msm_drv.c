@@ -766,8 +766,13 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 	if (kms && kms->funcs && kms->funcs->cont_splash_config) {
 		ret = kms->funcs->cont_splash_config(kms);
 		if (ret) {
-			dev_err(dev, "kms cont_splash config failed.\n");
-			goto fail;
+			/*
+			 * Splash is cosmetic; the DRM device is already
+			 * registered. Tearing it down here leaves HWC
+			 * with no display at all, so degrade instead.
+			 */
+			dev_err(dev, "kms cont_splash config failed (%d), continuing without splash\n", ret);
+			ret = 0;
 		}
 	}
 
