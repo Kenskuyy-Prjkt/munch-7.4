@@ -2612,8 +2612,9 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 			info.display_type);
 
 		if (!encoder) {
-			SDE_ERROR("encoder not initialized\n");
-			return -EINVAL;
+			SDE_ERROR("encoder not initialized, splash off\n");
+			splash_display->cont_splash_enabled = false;
+			continue;
 		}
 
 		priv = sde_kms->dev->dev_private;
@@ -2640,9 +2641,10 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 		drm_connector_list_iter_end(&conn_iter);
 
 		if (!connector) {
-			SDE_ERROR("connector not initialized\n");
+			SDE_ERROR("connector not initialized, splash off\n");
 			mutex_unlock(&dev->mode_config.mutex);
-			return -EINVAL;
+			splash_display->cont_splash_enabled = false;
+			continue;
 		}
 
 		if (connector->funcs->fill_modes) {
@@ -2650,15 +2652,17 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 					dev->mode_config.max_width,
 					dev->mode_config.max_height);
 		} else {
-			SDE_ERROR("fill_modes api not defined\n");
+			SDE_ERROR("fill_modes api not defined, splash off\n");
 			mutex_unlock(&dev->mode_config.mutex);
-			return -EINVAL;
+			splash_display->cont_splash_enabled = false;
+			continue;
 		}
 		mutex_unlock(&dev->mode_config.mutex);
 
 		if (list_empty(&connector->modes)) {
-			SDE_ERROR("no modes for cont splash\n");
-			return -EINVAL;
+			SDE_ERROR("no modes for cont splash, splash off\n");
+			splash_display->cont_splash_enabled = false;
+			continue;
 		}
 
 		crtc->state->encoder_mask = (1 << drm_encoder_index(encoder));
@@ -2687,8 +2691,12 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 		sde_crtc_update_cont_splash_settings(crtc);
 
 		sde_conn = to_sde_connector(connector);
-		if (sde_conn && sde_conn->ops.cont_splash_config)
-			sde_conn->ops.cont_splash_config(sde_conn->display);
+		if (sde_conn && sde_conn->ops.cont_splash_config) {
+			rc = sde_conn->ops.cont_splash_config(sde_conn->display);
+			pr_err("sde diag: cont_splash_config rc=%d\n", rc);
+			if (rc)
+				splash_display->cont_splash_enabled = false;
+		}
 
 		rc = _sde_kms_update_planes_for_cont_splash(sde_kms,
 				splash_display, crtc);
