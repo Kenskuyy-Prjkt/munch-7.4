@@ -2594,12 +2594,13 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 			continue;
 		}
 
-		SDE_DEBUG("display->name = %s\n", dsi_display->name);
-
-		if (dsi_display->bridge->base.encoder) {
-			encoder = dsi_display->bridge->base.encoder;
-			SDE_DEBUG("encoder name = %s\n", encoder->name);
+		if (!dsi_display->bridge) {
+			SDE_ERROR("no DSI bridge for display %d, skipping splash\n", i);
+			splash_display->cont_splash_enabled = false;
+			continue;
 		}
+
+		encoder = dsi_display->bridge->base.encoder;
 		memset(&info, 0x0, sizeof(info));
 		rc = dsi_display_get_info(NULL, &info, display);
 		if (rc) {

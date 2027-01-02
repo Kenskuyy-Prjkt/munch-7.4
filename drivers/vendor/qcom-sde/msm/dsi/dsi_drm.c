@@ -5,6 +5,7 @@
 
 
 #include <drm/drm_atomic_helper.h>
+#include <drm/drm_atomic_state_helper.h>
 #include <drm/drm_atomic.h>
 #include <drm/drm_notifier_mi.h>
 #include <linux/security.h>
@@ -636,6 +637,9 @@ static void dsi_bridge_atomic_post_disable(struct drm_bridge *bridge,
 }
 
 static const struct drm_bridge_funcs dsi_bridge_ops = {
+	.atomic_create_state = drm_atomic_helper_bridge_create_state,
+	.atomic_duplicate_state = drm_atomic_helper_bridge_duplicate_state,
+	.atomic_destroy_state = drm_atomic_helper_bridge_destroy_state,
 	.attach       = dsi_bridge_attach,
 	.mode_fixup   = dsi_bridge_mode_fixup,
 	.atomic_pre_enable   = dsi_bridge_atomic_pre_enable,
@@ -1189,11 +1193,17 @@ struct dsi_bridge *dsi_drm_bridge_init(struct dsi_display *display,
 		return bridge;
 
 	bridge->display = display;
+	bridge->base.type = DRM_MODE_CONNECTOR_DSI;
+	rc = devm_drm_bridge_add(dev->dev, &bridge->base);
+	if (rc)
+		return ERR_PTR(rc);
+
 	rc = drm_bridge_attach(encoder, &bridge->base, NULL,
 			       DRM_BRIDGE_ATTACH_NO_CONNECTOR);
 	if (rc)
 		return ERR_PTR(rc);
 
+	drm_info(dev, "munch: DSI bridge attached\n");
 	return bridge;
 }
 
