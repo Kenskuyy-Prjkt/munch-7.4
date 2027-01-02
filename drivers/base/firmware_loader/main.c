@@ -473,10 +473,14 @@ static const char * const fw_path[] = {
 	fw_path_para,
 	/* Android vendor firmware locations: modem partition mounted
 	 * at /vendor/firmware_mnt (adsp/cdsp/slpi/venus .mbn in image/),
-	 * flat blobs in /vendor/firmware (a650_zap.mdt, tfa98xx.cnt).
+	 * flat blobs in /vendor/firmware (a650_zap.mdt, tfa98xx.cnt),
+	 * bluetooth partition at /vendor/bt_firmware (hci_qca
+	 * htbtfw20.tlv/htnv20.bin in image/).
 	 */
 	"/vendor/firmware_mnt/image",
 	"/vendor/firmware",
+	"/vendor/bt_firmware/image",
+	"/vendor/bt_firmware",
 	"/odm/firmware",
 	"/lib/firmware/updates/" UTS_RELEASE,
 	"/lib/firmware/updates",
