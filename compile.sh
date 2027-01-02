@@ -128,10 +128,12 @@ mkdir -p /tmp/vendor_dlkm;
 if mount -o rw /dev/block/mapper/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null || mount -o rw /dev/block/bootdevice/by-name/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null; then
   rm -rf /tmp/vendor_dlkm/lib/modules;
   mkdir -p /tmp/vendor_dlkm/lib/modules;
-  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/lib/modules/;
+  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/lib/modules/ || abort "Module copy failed, vendor partition may be full";
+  [ -f /tmp/vendor_dlkm/lib/modules/modules.load ] || abort "modules.load missing after module copy";
   chown -R 0:0 /tmp/vendor_dlkm/lib/modules;
   chmod 644 /tmp/vendor_dlkm/lib/modules/*;
   chcon -R u:object_r:vendor_file:s0 /tmp/vendor_dlkm/lib/modules 2>/dev/null;
+  sync;
   umount /tmp/vendor_dlkm;
 elif mount -o rw /dev/block/mapper/vendor$SLOT /tmp/vendor_dlkm 2>/dev/null; then
   # No vendor_dlkm partition (vendor 4.19 ROMs keep everything
@@ -143,13 +145,15 @@ elif mount -o rw /dev/block/mapper/vendor$SLOT /tmp/vendor_dlkm 2>/dev/null; the
   ui_print "No vendor_dlkm partition, staging modules in vendor/lib/modules...";
   rm -rf /tmp/vendor_dlkm/lib/modules;
   mkdir -p /tmp/vendor_dlkm/lib/modules;
-  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/lib/modules/;
+  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/lib/modules/ || abort "Module copy failed, vendor partition may be full";
+  [ -f /tmp/vendor_dlkm/lib/modules/modules.load ] || abort "modules.load missing after module copy";
   chown -R 0:0 /tmp/vendor_dlkm/lib/modules;
   chmod 644 /tmp/vendor_dlkm/lib/modules/*;
   chcon -R u:object_r:vendor_file:s0 /tmp/vendor_dlkm/lib/modules 2>/dev/null;
+  sync;
   umount /tmp/vendor_dlkm;
 else
-  ui_print "WARNING: vendor_dlkm mount failed, modules not installed!";
+  abort "vendor_dlkm/vendor mount failed, modules not installed";
 fi;
 AK3EOF
 
