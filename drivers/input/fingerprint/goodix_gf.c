@@ -53,6 +53,7 @@ struct goodix_fp {
 	struct regulator *vdd;
 	int irq;
 	bool irq_enabled;
+	bool setup_done;
 	struct sock *nl_sk;
 };
 
@@ -90,6 +91,9 @@ static int goodix_setup(struct goodix_fp *fp)
 {
 	int ret;
 
+	if (fp->setup_done)
+		return 0;
+
 	ret = regulator_set_voltage(fp->vdd, 3000000, 3000000);
 	if (ret)
 		return ret;
@@ -113,6 +117,7 @@ static int goodix_setup(struct goodix_fp *fp)
 	irq_set_irq_wake(fp->irq, 1);
 	fp->irq_enabled = true;
 	goodix_reset(fp);
+	fp->setup_done = true;
 	return 0;
 }
 
