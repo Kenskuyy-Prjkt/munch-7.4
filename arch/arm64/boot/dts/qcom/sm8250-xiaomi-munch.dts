@@ -84,32 +84,6 @@
 		mdm2ap-errfatal-gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
 	};
 
-	/*
-	 * Fingerprint is multi-sourced: Goodix (L13A 3.0 V) or FPC1020
-	 * (L5C 1.8 V), same IRQ/reset pins. The sensor SPI controller
-	 * belongs to the secure world and must stay disabled here.
-	 * Android HAL selects the fitted vendor at runtime.
-	 */
-	fingerprint {
-		compatible = "goodix,fingerprint";
-		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
-		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
-		fp_vdd_vreg-supply = <&vreg_l13a_3p0>;
-		pinctrl-0 = <&fingerprint_default>;
-		pinctrl-names = "default";
-	};
-
-	fingerprint_fpc {
-		compatible = "fpc,fpc1020";
-		interrupt-parent = <&tlmm>;
-		interrupts = <23 IRQ_TYPE_LEVEL_HIGH>;
-		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
-		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
-		fp_vdd_vreg-supply = <&vreg_l5c_1p8>;
-		pinctrl-0 = <&fingerprint_default>;
-		pinctrl-names = "default";
-	};
-
 	/* Switches the top amp between the top speaker and the earpiece */
 	earpiece_switch: earpiece-switch {
 		compatible = "simple-audio-mux";
@@ -348,6 +322,38 @@
 			reg = <0x0 0xb0400000 0x0 0x200000>;
 			no-map;
 		};
+	};
+};
+
+/*
+ * Fingerprint is multi-sourced: Goodix (L13A 3.0 V) or FPC1020
+ * (L5C 1.8 V), same IRQ/reset pins. The sensor SPI controller
+ * belongs to the secure world and must stay disabled here.
+ * Android HAL selects the fitted vendor at runtime. The nodes live
+ * under &soc with the vendor names so the platform devices are
+ * soc:fingerprint_goodix and soc:fingerprint_fpc, the sysfs paths
+ * vendor init and sepolicy genfscon assume; at the root they were
+ * platform/fingerprint{,_fpc} and the HAL never found them.
+ */
+&soc {
+	fingerprint_goodix {
+		compatible = "goodix,fingerprint";
+		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
+		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
+		fp_vdd_vreg-supply = <&vreg_l13a_3p0>;
+		pinctrl-0 = <&fingerprint_default>;
+		pinctrl-names = "default";
+	};
+
+	fingerprint_fpc {
+		compatible = "fpc,fpc1020";
+		interrupt-parent = <&tlmm>;
+		interrupts = <23 IRQ_TYPE_LEVEL_HIGH>;
+		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
+		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
+		fp_vdd_vreg-supply = <&vreg_l5c_1p8>;
+		pinctrl-0 = <&fingerprint_default>;
+		pinctrl-names = "default";
 	};
 };
 
