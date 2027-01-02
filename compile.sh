@@ -47,6 +47,19 @@ make O="$OUT_DIR" ARCH=arm64 LLVM=1 munch_defconfig
 KCONFIG_CONFIG="$OUT_DIR/.config" scripts/kconfig/merge_config.sh -m \
     "$OUT_DIR/.config" arch/arm64/configs/munch-android.config
 make O="$OUT_DIR" ARCH=arm64 LLVM=1 olddefconfig
+# A fragment symbol capped by unmet dependencies drops silently;
+# fail the build instead of shipping a kernel missing a driver
+# that must be built in before modules can load.
+for sym in SCSI_UFS_QCOM QCOM_KGSL QCOM_SDE_DISPLAY MUNCH_QSEECOM \
+           QCOM_WDT PSTORE_RAM USB_DWC3 BOOT_CONFIG \
+           SND_SOC_SIMPLE_MUX REGULATOR_QCOM_USB_VBUS; do
+    grep -qx "CONFIG_${sym}=y" "$OUT_DIR/.config" || {
+        echo "Critical config not built-in: CONFIG_${sym}" >&2
+        grep -E "^#? ?CONFIG_${sym}[= ]" "$OUT_DIR/.config" >&2 || true
+        exit 1
+    }
+done
+echo "Critical built-in config verified"
 # Use ccache when available so rebuilds stay fast.
 CC_ARG=()
 command -v ccache >/dev/null 2>&1 && CC_ARG=(CC="ccache clang")
