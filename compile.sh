@@ -127,6 +127,27 @@ patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufsh
 patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;
 patch_cmdline androidboot.usbcontroller androidboot.usbcontroller=a600000.dwc3;
 patch_cmdline androidboot.init_fatal_reboot_target androidboot.init_fatal_reboot_target=recovery;
+# Remaining DTS/CONFIG_CMDLINE tokens: any absent from the stock
+# vendor_boot cmdline would otherwise be lost on this flash path.
+patch_cmdline androidboot.hardware androidboot.hardware=qcom;
+# anchored: unanchored androidboot.bootdevice also matches the
+# androidboot.boot_devices token patched above and corrupts it
+for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )androidboot\.bootdevice=[^ ]*/\1androidboot.bootdevice=1d84000.ufshc/' "$f";
+done;
+grep -Eq '(^| )androidboot\.bootdevice=' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline androidboot.bootdevice=1d84000.ufshc androidboot.bootdevice=1d84000.ufshc;
+patch_cmdline androidboot.console androidboot.console=ttyMSM0;
+patch_cmdline loop.max_part loop.max_part=7;
+patch_cmdline swiotlb swiotlb=2048;
+patch_cmdline androidboot.memcg androidboot.memcg=1;
+patch_cmdline cgroup.memory cgroup.memory=nokmem,nosocket;
+patch_cmdline service_locator.enable service_locator.enable=1;
+# androidboot.selinux=permissive is only applied by init second
+# stage; enforcing=0 makes the kernel itself start permissive.
+# regulator_ignore_unused stops the ~30s late cleanup disabling
+# bootloader-on panel supplies before HWC takes its vote.
+patch_cmdline enforcing enforcing=0;
+patch_cmdline regulator_ignore_unused regulator_ignore_unused;
 write_boot;
 # AnyKernel3 do.modules only pushes *.ko and only remounts
 # system/vendor/product rw, so modules/vendor_dlkm/* never lands on
