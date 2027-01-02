@@ -382,6 +382,8 @@ static int dsi_phy_driver_probe(struct platform_device *pdev)
 		return -ENOMEM;
 	}
 
+	dsi_phy->pdev = pdev;
+
 	rc = of_property_read_u32(pdev->dev.of_node, "cell-index", &index);
 	if (rc) {
 		DSI_PHY_DBG(dsi_phy, "cell index not set, default to 0\n");
