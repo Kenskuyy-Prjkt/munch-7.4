@@ -43,7 +43,6 @@
 #include <linux/of_address.h>
 #include <linux/kthread.h>
 #include <uapi/linux/sched/types.h>
-#include <drm/clients/drm_client_setup.h>
 #include <drm/drm_of.h>
 
 #include <drm/drm_managed.h>
@@ -786,18 +785,13 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 	}
 
 	/*
-	 * Set up the in-kernel DRM clients (fbdev emulation / fbcon)
-	 * so the panel gets an initial modeset and brightness before
-	 * the HWC takes over, and a console is visible for bring-up.
-	 * This must run after cont_splash_config() and postinit:
-	 * cont-splash votes the GDSC, DSI clocks and panel regulators
-	 * and hands over the bootloader brightness, and a fbcon
-	 * modeset before those votes can fail against a
-	 * still-unpowered panel.
+	 * No in-kernel DRM client (fbdev/fbcon) setup here: the
+	 * booting 6.18 tree does not take that path, HWC performs
+	 * the first modeset and holds the SDE power vote. A fbcon
+	 * commit against the cont-splash state can leave the panel
+	 * half-enabled with brightness still gated at zero.
 	 */
-	pr_emerg("munch-diag: drm_client_setup start\n");
-	drm_client_setup(ddev, NULL);
-	pr_emerg("munch-diag: drm_client_setup done\n");
+	pr_emerg("munch-diag: sde bind complete, HWC modeset first\n");
 
 	drm_kms_helper_poll_init(ddev);
 	dev_info(dev, "msm_drm: display bind complete\n");
