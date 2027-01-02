@@ -76,7 +76,7 @@ cat > "$AK3_DIR/anykernel.sh" <<'AK3EOF'
 properties() { '
 kernel.string=munch mainline 7.4
 do.devicecheck=1
-do.modules=1
+do.modules=0
 do.systemless=0
 do.cleanup=1
 do.cleanuponabort=0
