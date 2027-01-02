@@ -14,6 +14,8 @@
 #include <linux/interrupt.h>
 #include <linux/iommu.h>
 #include <linux/kernel.h>
+#include <linux/kobject.h>
+#include <linux/sysfs.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
@@ -135,6 +137,8 @@ struct qcom_pas {
 	int region_assign_vmid;
 	u64 region_assign_owners[MAX_ASSIGN_COUNT];
 
+	struct kobject *boot_kobj;
+	struct kobj_attribute boot_attr;
 	struct qcom_rproc_glink glink_subdev;
 	struct qcom_rproc_subdev smd_subdev;
 	struct qcom_rproc_pdm pdm_subdev;
@@ -903,6 +907,73 @@ static int qcom_pas_setup_tmd(struct qcom_pas *pas, const struct qcom_pas_data *
 	return 0;
 }
 
+/*
+ * Vendor Android init boots the DSPs explicitly at early-boot by
+ * writing /sys/kernel/boot_<name>/boot (init.qcom.rc). Mainline
+ * auto-boot runs before /vendor and the modem partition are mounted,
+ * so the firmware load fails and is never retried; expose the vendor
+ * knob so init's write boots the remoteproc once firmware is visible.
+ */
+static ssize_t qcom_pas_boot_show(struct kobject *kobj,
+				  struct kobj_attribute *attr, char *buf)
+{
+	struct qcom_pas *pas = container_of(attr, struct qcom_pas, boot_attr);
+
+	return sysfs_emit(buf, "%d\n",
+			  pas->rproc->state == RPROC_RUNNING ? 1 : 0);
+}
+
+static ssize_t qcom_pas_boot_store(struct kobject *kobj,
+				   struct kobj_attribute *attr,
+				   const char *buf, size_t count)
+{
+	struct qcom_pas *pas = container_of(attr, struct qcom_pas, boot_attr);
+	bool boot;
+	int ret;
+
+	ret = kstrtobool(buf, &boot);
+	if (ret)
+		return ret;
+
+	if (boot && pas->rproc->state == RPROC_OFFLINE) {
+		ret = rproc_boot(pas->rproc);
+		if (ret)
+			return ret;
+	} else if (!boot && pas->rproc->state == RPROC_RUNNING) {
+		rproc_shutdown(pas->rproc);
+	}
+
+	return count;
+}
+
+static void qcom_pas_boot_sysfs_init(struct qcom_pas *pas, const char *name)
+{
+	char *kname;
+
+	if (!name)
+		return;
+
+	kname = kasprintf(GFP_KERNEL, "boot_%s", name);
+	if (!kname)
+		return;
+
+	pas->boot_kobj = kobject_create_and_add(kname, kernel_kobj);
+	kfree(kname);
+	if (!pas->boot_kobj)
+		return;
+
+	sysfs_attr_init(&pas->boot_attr.attr);
+	pas->boot_attr.attr.name = "boot";
+	pas->boot_attr.attr.mode = 0664;
+	pas->boot_attr.show = qcom_pas_boot_show;
+	pas->boot_attr.store = qcom_pas_boot_store;
+
+	if (sysfs_create_file(pas->boot_kobj, &pas->boot_attr.attr)) {
+		kobject_put(pas->boot_kobj);
+		pas->boot_kobj = NULL;
+	}
+}
+
 static int qcom_pas_probe(struct platform_device *pdev)
 {
 	const struct qcom_pas_data *desc;
@@ -1034,6 +1105,8 @@ static int qcom_pas_probe(struct platform_device *pdev)
 	if (ret)
 		goto remove_setup_tmd;
 
+	qcom_pas_boot_sysfs_init(pas, desc->sysmon_name);
+
 	node = of_get_compatible_child(pdev->dev.of_node, "qcom,bam-dmux");
 	pas->bam_dmux = of_platform_device_create(node, NULL, &pdev->dev);
 	of_node_put(node);
@@ -1065,6 +1138,11 @@ free_rproc:
 static void qcom_pas_remove(struct platform_device *pdev)
 {
 	struct qcom_pas *pas = platform_get_drvdata(pdev);
+
+	if (pas->boot_kobj) {
+		sysfs_remove_file(pas->boot_kobj, &pas->boot_attr.attr);
+		kobject_put(pas->boot_kobj);
+	}
 
 	if (pas->bam_dmux)
 		of_platform_device_destroy(&pas->bam_dmux->dev, NULL);
