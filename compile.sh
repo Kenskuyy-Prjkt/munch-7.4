@@ -114,6 +114,12 @@ for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
 done;
 grep -Eq '(^| )console=tty0' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline console=tty0 console=tty0;
 patch_cmdline loglevel loglevel=8;
+patch_cmdline ignore_loglevel ignore_loglevel;
+patch_cmdline printk.devkmsg printk.devkmsg=on;
+patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufshc;
+patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;
+patch_cmdline androidboot.usbcontroller androidboot.usbcontroller=a600000.dwc3;
+patch_cmdline androidboot.init_fatal_reboot_target androidboot.init_fatal_reboot_target=recovery;
 write_boot;
 # AnyKernel3 do.modules only pushes *.ko and only remounts
 # system/vendor/product rw, so modules/vendor_dlkm/* never lands on
