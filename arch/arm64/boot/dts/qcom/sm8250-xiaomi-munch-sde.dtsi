@@ -49,6 +49,10 @@
 		compatible = "spectra,gdsc-regulator";
 		regulator-name = "mdss_core_gdsc";
 		power-domains = <&dispcc MDSS_GDSC>;
+		/* Regulator device stays attached/runtime-active and
+		 * holds MDSS_GDSC on from probe until SDE first
+		 * disables it, as in the booting 6.18 tree. */
+		qcom,keep-pm-domain-attached;
 	};
 };
 

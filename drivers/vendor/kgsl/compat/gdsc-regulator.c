@@ -100,7 +100,9 @@ static int kgsl_gdsc_probe(struct platform_device *pdev)
 	 * with the regulator, so control it through a device without such links.
 	 * GX (the one with a parent supply) is switched by the GMU, leave it alone.
 	 */
-	if (dev->pm_domain && !of_property_present(dev->of_node, "vin-supply")) {
+	if (dev->pm_domain && !of_property_present(dev->of_node, "vin-supply") &&
+	    !of_property_read_bool(dev->of_node,
+				   "qcom,keep-pm-domain-attached")) {
 		dev_pm_domain_detach(dev, true);
 		gdsc->dev = dev_pm_domain_attach_by_id(dev, 0);
 		if (IS_ERR_OR_NULL(gdsc->dev))
