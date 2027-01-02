@@ -2656,6 +2656,11 @@ static int sde_kms_cont_splash_config(struct msm_kms *kms)
 		}
 		mutex_unlock(&dev->mode_config.mutex);
 
+		if (list_empty(&connector->modes)) {
+			SDE_ERROR("no modes for cont splash\n");
+			return -EINVAL;
+		}
+
 		crtc->state->encoder_mask = (1 << drm_encoder_index(encoder));
 
 		/* currently consider modes[0] as the preferred mode */
