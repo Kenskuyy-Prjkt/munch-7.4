@@ -416,6 +416,17 @@ int sde_wb_connector_post_init(struct drm_connector *connector, void *display)
 	c_conn = to_sde_connector(connector);
 	wb_dev->connector = connector;
 	wb_dev->detect_status = connector_status_connected;
+	/*
+	 * Writeback is not a desktop output: it has no panel and its
+	 * atomic check requires an output framebuffer that fbcon never
+	 * supplies.  Without non_desktop the DRM client modesets it
+	 * together with the DSI panel in one commit, the writeback
+	 * check rejects the whole commit with -EINVAL, and the panel
+	 * never enables (blank screen, brightness never sent).
+	 * Userspace still enumerates the connector and its FB_ID
+	 * property exactly as before.
+	 */
+	connector->display_info.non_desktop = true;
 
 	/*
 	 * Add extra connector properties
