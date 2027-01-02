@@ -280,8 +280,14 @@ static int fpc_probe(struct platform_device *pdev)
 	fpc->pinctrl = devm_pinctrl_get(dev);
 	if (!IS_ERR(fpc->pinctrl)) {
 		fpc->reset_reset = pinctrl_lookup_state(fpc->pinctrl, "fpc1020_reset_reset");
+		if (IS_ERR(fpc->reset_reset))
+			fpc->reset_reset = NULL;
 		fpc->reset_active = pinctrl_lookup_state(fpc->pinctrl, "fpc1020_reset_active");
+		if (IS_ERR(fpc->reset_active))
+			fpc->reset_active = NULL;
 		fpc->irq_active = pinctrl_lookup_state(fpc->pinctrl, "fpc1020_irq_active");
+		if (IS_ERR(fpc->irq_active))
+			fpc->irq_active = NULL;
 		if (fpc->reset_reset)
 			pinctrl_select_state(fpc->pinctrl, fpc->reset_reset);
 	}
