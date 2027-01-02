@@ -102,12 +102,17 @@ dump_boot;
 # this flash path: SELinux stays enforcing against vendor sepolicy
 # labels and unused clocks get gated. Patch them into the vendor_boot
 # header cmdline instead. patch_cmdline replaces the matching token
-# or appends the replacement when absent; the leading space on the
-# console entry keeps it from matching androidboot.console=ttyMSM0.
+# or appends the replacement when absent.
 patch_cmdline androidboot.selinux androidboot.selinux=permissive;
 patch_cmdline clk_ignore_unused clk_ignore_unused;
 patch_cmdline firmware_class.path firmware_class.path=/vendor/firmware;
-patch_cmdline " console=" " console=tty0";
+# patch_cmdline cannot take a leading-space match (its cut yields an
+# empty match and the sed fails silently), so rewrite the console=
+# token directly, anchored so androidboot.console= is untouched.
+for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )console=[^ ]*/\1console=tty0/' "$f";
+done;
+grep -Eq '(^| )console=tty0' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline console=tty0 console=tty0;
 patch_cmdline loglevel loglevel=8;
 write_boot;
 # AnyKernel3 do.modules only pushes *.ko and only remounts
