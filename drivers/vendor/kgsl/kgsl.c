@@ -5142,6 +5142,8 @@ static void kgsl_force_devnode_work(struct work_struct *work)
 		return;
 	pr_err("kgsl diag: opens=%d force devnode %s\n",
 	       device->open_count, device->name);
+	if (device->open_count > 0)
+		return;
 	munch_force_devnode(device->name, kgsl_force_devno);
 	if (++kgsl_force_tries < 30)
 		schedule_delayed_work(to_delayed_work(work),

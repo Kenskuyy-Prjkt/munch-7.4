@@ -210,6 +210,11 @@ int munch_force_devnode(const char *name, dev_t devno)
 			pr_err("force devnode /dev/%s existing mode=%#o dev=%u:%u\n",
 			       name, node->i_mode,
 			       MAJOR(node->i_rdev), MINOR(node->i_rdev));
+			if (S_ISCHR(node->i_mode) && node->i_rdev == devno) {
+				dput(dentry);
+				rc = 0;
+				goto out;
+			}
 			rc = vfs_unlink(mnt_idmap(parent.mnt), dir, dentry,
 					NULL);
 			if (rc) {
