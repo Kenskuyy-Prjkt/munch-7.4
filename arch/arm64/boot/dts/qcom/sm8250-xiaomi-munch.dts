@@ -155,7 +155,7 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
-		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 clk_ignore_unused firmware_class.path=/vendor/firmware androidboot.console=ttyMSM0 androidboot.boot_devices=soc/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3 androidboot.selinux=permissive";
+		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 clk_ignore_unused firmware_class.path=/vendor/firmware androidboot.console=ttyMSM0 androidboot.boot_devices=soc/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3 androidboot.selinux=permissive loop.max_part=7 swiotlb=2048 androidboot.memcg=1 cgroup.memory=nokmem,nosocket reboot=panic_warm service_locator.enable=1";
 
 		/* cont-splash framebuffer handed over by ABL */
 		framebuffer: framebuffer@9c000000 {
