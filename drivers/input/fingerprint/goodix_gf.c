@@ -106,7 +106,7 @@ static int goodix_setup(struct goodix_fp *fp)
 	if (fp->irq < 0)
 		return fp->irq;
 	ret = devm_request_threaded_irq(fp->dev, fp->irq, NULL, goodix_irq,
-					IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+					IRQF_TRIGGER_RISING | IRQF_ONESHOT | IRQF_SHARED,
 					GF_DEV_NAME, fp);
 	if (ret)
 		return ret;
@@ -169,10 +169,12 @@ static int goodix_probe(struct platform_device *pdev)
 	fp->dev = dev;
 	platform_set_drvdata(pdev, fp);
 
-	fp->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	fp->reset_gpio = devm_gpiod_get(dev, "reset",
+			       GPIOD_OUT_HIGH | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fp->reset_gpio))
 		return PTR_ERR(fp->reset_gpio);
-	fp->irq_gpio = devm_gpiod_get(dev, "irq", GPIOD_IN);
+	fp->irq_gpio = devm_gpiod_get(dev, "irq",
+			       GPIOD_IN | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fp->irq_gpio))
 		return PTR_ERR(fp->irq_gpio);
 	fp->vdd = devm_regulator_get(dev, "fp_vdd_vreg");

@@ -189,10 +189,12 @@ static int fpc_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, fpc);
 	init_waitqueue_head(&fpc->irq_wait);
 
-	fpc->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	fpc->reset_gpio = devm_gpiod_get(dev, "reset",
+			       GPIOD_OUT_HIGH | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fpc->reset_gpio))
 		return PTR_ERR(fpc->reset_gpio);
-	fpc->irq_gpio = devm_gpiod_get(dev, "irq", GPIOD_IN);
+	fpc->irq_gpio = devm_gpiod_get(dev, "irq",
+			       GPIOD_IN | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fpc->irq_gpio))
 		return PTR_ERR(fpc->irq_gpio);
 	fpc->vdd = devm_regulator_get(dev, "fp_vdd_vreg");
@@ -212,7 +214,7 @@ static int fpc_probe(struct platform_device *pdev)
 	if (fpc->irq < 0)
 		return fpc->irq;
 	ret = devm_request_threaded_irq(dev, fpc->irq, NULL, fpc_irq,
-					IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+					IRQF_TRIGGER_RISING | IRQF_ONESHOT | IRQF_SHARED,
 					"fpc1020", fpc);
 	if (ret)
 		return ret;
