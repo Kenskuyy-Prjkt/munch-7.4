@@ -113,14 +113,20 @@ for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
   [ -f "$f" ] && sed -i -E 's/(^cmdline=| )console=[^ ]*/\1console=tty0/' "$f";
 done;
 grep -Eq '(^| )console=tty0' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline console=tty0 console=tty0;
-patch_cmdline loglevel loglevel=8;
 patch_cmdline ignore_loglevel ignore_loglevel;
+# anchored: unanchored patch_cmdline loglevel/reboot also matches
+# inside ignore_loglevel / init_fatal_reboot_target and corrupts it
+for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )loglevel=[^ ]*/\1loglevel=8/' "$f";
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )reboot=[^ ]*/\1reboot=panic_warm/' "$f";
+done;
+grep -Eq '(^| )loglevel=8' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline loglevel=8 loglevel=8;
+grep -Eq '(^| )reboot=panic_warm' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline reboot=panic_warm reboot=panic_warm;
 patch_cmdline printk.devkmsg printk.devkmsg=on;
 patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufshc;
 patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;
 patch_cmdline androidboot.usbcontroller androidboot.usbcontroller=a600000.dwc3;
 patch_cmdline androidboot.init_fatal_reboot_target androidboot.init_fatal_reboot_target=recovery;
-patch_cmdline reboot reboot=panic_warm;
 write_boot;
 # AnyKernel3 do.modules only pushes *.ko and only remounts
 # system/vendor/product rw, so modules/vendor_dlkm/* never lands on
