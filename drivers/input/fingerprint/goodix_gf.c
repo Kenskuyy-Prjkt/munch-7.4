@@ -53,16 +53,17 @@ struct goodix_fp {
 	struct regulator *vdd;
 	int irq;
 	bool irq_enabled;
+	bool setup_done;
 	struct sock *nl_sk;
 };
 
 static void goodix_reset(struct goodix_fp *fp)
 {
-	gpiod_set_value_cansleep(fp->reset_gpio, 1);
-	msleep(3);
 	gpiod_set_value_cansleep(fp->reset_gpio, 0);
 	msleep(3);
 	gpiod_set_value_cansleep(fp->reset_gpio, 1);
+	msleep(3);
+	gpiod_set_value_cansleep(fp->reset_gpio, 0);
 	msleep(3);
 }
 
@@ -90,6 +91,9 @@ static int goodix_setup(struct goodix_fp *fp)
 {
 	int ret;
 
+	if (fp->setup_done)
+		return 0;
+
 	ret = regulator_set_voltage(fp->vdd, 3000000, 3000000);
 	if (ret)
 		return ret;
@@ -106,13 +110,14 @@ static int goodix_setup(struct goodix_fp *fp)
 	if (fp->irq < 0)
 		return fp->irq;
 	ret = devm_request_threaded_irq(fp->dev, fp->irq, NULL, goodix_irq,
-					IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+					IRQF_TRIGGER_RISING | IRQF_ONESHOT | IRQF_SHARED,
 					GF_DEV_NAME, fp);
 	if (ret)
 		return ret;
 	irq_set_irq_wake(fp->irq, 1);
 	fp->irq_enabled = true;
 	goodix_reset(fp);
+	fp->setup_done = true;
 	return 0;
 }
 
@@ -169,10 +174,12 @@ static int goodix_probe(struct platform_device *pdev)
 	fp->dev = dev;
 	platform_set_drvdata(pdev, fp);
 
-	fp->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	fp->reset_gpio = devm_gpiod_get(dev, "reset",
+			       GPIOD_OUT_LOW | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fp->reset_gpio))
 		return PTR_ERR(fp->reset_gpio);
-	fp->irq_gpio = devm_gpiod_get(dev, "irq", GPIOD_IN);
+	fp->irq_gpio = devm_gpiod_get(dev, "irq",
+			       GPIOD_IN | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fp->irq_gpio))
 		return PTR_ERR(fp->irq_gpio);
 	fp->vdd = devm_regulator_get(dev, "fp_vdd_vreg");

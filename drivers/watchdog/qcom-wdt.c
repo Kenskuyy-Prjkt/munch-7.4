@@ -348,7 +348,8 @@ static int qcom_wdt_probe(struct platform_device *pdev)
 	 * might use different ones and set running bit
 	 * to inform the WDT subsystem to ping the WDT
 	 */
-	if (qcom_wdt_is_running(&wdt->wdd)) {
+	if (qcom_wdt_is_running(&wdt->wdd) ||
+	    of_property_read_bool(dev->of_node, "qcom,start-at-probe")) {
 		qcom_wdt_start(&wdt->wdd);
 		set_bit(WDOG_HW_RUNNING, &wdt->wdd.status);
 	}

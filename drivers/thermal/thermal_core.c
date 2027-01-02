@@ -1794,6 +1794,36 @@ void thermal_pm_complete(void)
 		thermal_zone_pm_complete(tz);
 }
 
+/* Vendor thermal_message store-value shim: XiaomiParts/mi_thermald
+ * expect /sys/class/thermal/thermal_message/{sconfig,temp_state,
+ * balance_mode,flash_state}. Values are stored only; real thermal
+ * protection stays with the mainline thermal zones. */
+static int thermal_message_values[4];
+#define THERMAL_MESSAGE_ATTR(name, idx) \
+static ssize_t name##_show(struct device *dev, \
+			   struct device_attribute *attr, char *buf) \
+{ return sysfs_emit(buf, "%d\n", thermal_message_values[idx]); } \
+static ssize_t name##_store(struct device *dev, \
+			    struct device_attribute *attr, \
+			    const char *buf, size_t count) \
+{ int v; if (kstrtoint(buf, 0, &v)) return -EINVAL; \
+  thermal_message_values[idx] = v; return count; } \
+static DEVICE_ATTR(name, 0664, name##_show, name##_store)
+THERMAL_MESSAGE_ATTR(sconfig, 0);
+THERMAL_MESSAGE_ATTR(temp_state, 1);
+THERMAL_MESSAGE_ATTR(balance_mode, 2);
+THERMAL_MESSAGE_ATTR(flash_state, 3);
+static struct attribute *thermal_message_attrs[] = {
+	&dev_attr_sconfig.attr, &dev_attr_temp_state.attr,
+	&dev_attr_balance_mode.attr, &dev_attr_flash_state.attr, NULL,
+};
+static const struct attribute_group thermal_message_group = {
+	.attrs = thermal_message_attrs,
+};
+static const struct attribute_group *thermal_message_groups[] = {
+	&thermal_message_group, NULL,
+};
+
 static int __init thermal_init(void)
 {
 	int result;
@@ -1819,6 +1849,9 @@ static int __init thermal_init(void)
 		goto unregister_governors;
 
 	thermal_class_unavailable = false;
+	device_create_with_groups(&thermal_class, NULL, MKDEV(0, 0),
+				  NULL, thermal_message_groups,
+				  "thermal_message");
 
 	return 0;
 

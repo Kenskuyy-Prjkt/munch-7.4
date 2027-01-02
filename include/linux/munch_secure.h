@@ -39,6 +39,24 @@ bool munch_secure_buffer(struct dma_buf *buf, enum munch_vmid vmid);
 #else
 /* Secure playback is not ported: fail closed instead of linking
  * against a provider that does not exist in this tree. */
+static inline struct sg_table *munch_pixel_sg(struct dma_buf *buf,
+					      struct device *gpu)
+{
+	return ERR_PTR(-EOPNOTSUPP);
+}
+
+static inline bool munch_secure_domain(struct device *dev,
+				       enum munch_vmid vmid)
+{
+	return false;
+}
+
+static inline bool munch_secure_buffer(struct dma_buf *buf,
+				       enum munch_vmid vmid)
+{
+	return false;
+}
+
 static inline struct dma_buf *munch_alloc_secure(size_t size,
 						 enum munch_vmid vmid)
 {

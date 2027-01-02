@@ -76,7 +76,7 @@ cat > "$AK3_DIR/anykernel.sh" <<'AK3EOF'
 properties() { '
 kernel.string=munch mainline 7.4
 do.devicecheck=1
-do.modules=1
+do.modules=0
 do.systemless=0
 do.cleanup=1
 do.cleanuponabort=0
@@ -96,7 +96,34 @@ ui_print "Installing to vendor_boot partition...";
 BLOCK=/dev/block/bootdevice/by-name/vendor_boot;
 reset_ak;
 dump_boot;
+# ABL uses the vendor_boot header. Keep display clocks running until
+# the SDE driver takes over. Leave the ROM's security policy alone.
+patch_cmdline clk_ignore_unused clk_ignore_unused;
+patch_cmdline firmware_class.path firmware_class.path=/vendor/firmware;
+# patch_cmdline cannot take a leading-space match (its cut yields an
+# empty match and the sed fails silently), so rewrite the console=
+# token directly, anchored so androidboot.console= is untouched.
+for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )console=[^ ]*/\1console=tty0/' "$f";
+done;
+grep -Eq '(^| )console=tty0' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline console=tty0 console=tty0;
+patch_cmdline ignore_loglevel ignore_loglevel;
+# anchored: unanchored patch_cmdline loglevel/reboot also matches
+# inside ignore_loglevel / init_fatal_reboot_target and corrupts it
+for f in $SPLITIMG/header $SPLITIMG/cmdline.txt; do
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )loglevel=[^ ]*/\1loglevel=8/' "$f";
+  [ -f "$f" ] && sed -i -E 's/(^cmdline=| )reboot=[^ ]*/\1reboot=panic_warm/' "$f";
+done;
+grep -Eq '(^| )loglevel=8' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline loglevel=8 loglevel=8;
+grep -Eq '(^| )reboot=panic_warm' $SPLITIMG/header $SPLITIMG/cmdline.txt 2>/dev/null || patch_cmdline reboot=panic_warm reboot=panic_warm;
+patch_cmdline printk.devkmsg printk.devkmsg=on;
+patch_cmdline androidboot.boot_devices androidboot.boot_devices=soc/1d84000.ufshc;
+patch_cmdline androidboot.fstab_suffix androidboot.fstab_suffix=qcom;
+patch_cmdline androidboot.usbcontroller androidboot.usbcontroller=a600000.dwc3;
+patch_cmdline androidboot.init_fatal_reboot_target androidboot.init_fatal_reboot_target=recovery;
 write_boot;
+# Keep modules in the archive for manual deployment. A display test
+# must not replace the ROM's vendor or vendor_dlkm module directory.
 AK3EOF
 
 # Stage the build outputs under the names AnyKernel3 expects.
@@ -133,6 +160,42 @@ find "$MOD_STAGE" -name '*.ko' -exec cp {} "$AK3_DIR/modules/vendor_dlkm/lib/mod
 for f in modules.dep modules.alias modules.softdep modules.symbols; do
     find "$MOD_STAGE" -name "$f" -exec cp {} "$AK3_DIR/modules/vendor_dlkm/lib/modules/" \;
 done
+# Android init loads vendor modules by the names in modules.load and
+# resolves dependencies through modules.dep. Without our own
+# modules.load the ROM keeps its 4.19 list (every entry fails
+# vermagic) and none of these .ko ever load; with depmod's
+# kernel/... paths in modules.dep, libmodprobe cannot find the flat
+# files either. Emit both in the flat layout actually packaged,
+# modules.load in dependency order (dependencies first).
+python3 - "$AK3_DIR/modules/vendor_dlkm/lib/modules" <<'PYEOF'
+import os, sys
+moddir = sys.argv[1]
+deps = {}
+with open(os.path.join(moddir, 'modules.dep')) as f:
+    for line in f:
+        line = line.strip()
+        if not line:
+            continue
+        target, _, rest = line.partition(':')
+        deps[os.path.basename(target)] = [os.path.basename(d)
+                                          for d in rest.split()]
+with open(os.path.join(moddir, 'modules.dep'), 'w') as f:
+    for name in sorted(deps):
+        f.write('%s:%s\n' % (name, ''.join(' ' + d for d in deps[name])))
+order, seen = [], set()
+def visit(name):
+    if name in seen or name not in deps:
+        return
+    seen.add(name)
+    for dep in deps[name]:
+        visit(dep)
+    order.append(name)
+for name in sorted(deps):
+    visit(name)
+for fname in ('modules.load', 'modules.load.recovery'):
+    with open(os.path.join(moddir, fname), 'w') as f:
+        f.write('\n'.join(order) + '\n')
+PYEOF
 echo "Modules packaged: $(find "$AK3_DIR/modules" -name '*.ko' | wc -l)"
 
 ZIP_NAME="munch-7.4-$(date "+%Y%m%d-%H%M%S").zip"

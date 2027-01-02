@@ -28,6 +28,9 @@
 #include <linux/errno.h>
 #include <linux/list.h>
 #include <linux/mutex.h>
+#if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
+#include <linux/notifier.h>
+#endif
 #include <linux/kref.h>
 
 #include <drm/drm_bridge.h>
@@ -210,6 +213,10 @@ struct drm_panel_follower {
  * struct drm_panel - DRM panel object
  */
 struct drm_panel {
+#if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
+	/** @nh: panel notifier chain head (vendor SDE) */
+	struct blocking_notifier_head nh;
+#endif
 	/**
 	 * @dev:
 	 *

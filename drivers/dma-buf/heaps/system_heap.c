@@ -27,6 +27,7 @@
 
 struct system_heap_priv {
 	bool cc_shared;
+	bool cached;
 };
 
 struct system_heap_buffer {
@@ -38,6 +39,7 @@ struct system_heap_buffer {
 	int vmap_cnt;
 	void *vaddr;
 	bool cc_shared;
+	bool cached;
 };
 
 struct dma_heap_attachment {
@@ -164,7 +166,8 @@ static struct sg_table *system_heap_map_dma_buf(struct dma_buf_attachment *attac
 	unsigned long attrs;
 	int ret;
 
-	attrs = cc_shared_buffer(a) ? DMA_ATTR_CC_SHARED : 0;
+	attrs = (cc_shared_buffer(a) ? DMA_ATTR_CC_SHARED : 0) |
+		attachment->dma_map_attrs;
 	ret = dma_map_sgtable(attachment->dev, table, direction, attrs);
 	if (ret)
 		return ERR_PTR(ret);
@@ -180,7 +183,8 @@ static void system_heap_unmap_dma_buf(struct dma_buf_attachment *attachment,
 	struct dma_heap_attachment *a = attachment->priv;
 
 	a->mapped = false;
-	dma_unmap_sgtable(attachment->dev, table, direction, 0);
+	dma_unmap_sgtable(attachment->dev, table, direction,
+			  attachment->dma_map_attrs);
 }
 
 static int system_heap_dma_buf_begin_cpu_access(struct dma_buf *dmabuf,
@@ -236,6 +240,8 @@ static int system_heap_mmap(struct dma_buf *dmabuf, struct vm_area_struct *vma)
 	int i, ret;
 
 	prot = vma->vm_page_prot;
+	if (!buffer->cached)
+		prot = pgprot_writecombine(prot);
 	if (cc_shared_buffer(buffer))
 		prot = pgprot_decrypted(prot);
 
@@ -285,6 +291,8 @@ static void *system_heap_do_vmap(struct system_heap_buffer *buffer)
 	}
 
 	prot = PAGE_KERNEL;
+	if (!buffer->cached)
+		prot = pgprot_writecombine(prot);
 	if (cc_shared_buffer(buffer))
 		prot = pgprot_decrypted(prot);
 	vaddr = vmap(pages, npages, VM_MAP, prot);
@@ -362,7 +370,17 @@ static void system_heap_dma_buf_release(struct dma_buf *dmabuf)
 	kfree(buffer);
 }
 
+/* Legacy ION importers use bit 0 to decide whether to sync CPU caches. */
+static int system_heap_get_flags(struct dma_buf *dmabuf, unsigned long *flags)
+{
+	struct system_heap_buffer *buffer = dmabuf->priv;
+
+	*flags = buffer->cached ? BIT(0) : 0;
+	return 0;
+}
+
 static const struct dma_buf_ops system_heap_buf_ops = {
+	.get_flags = system_heap_get_flags,
 	.attach = system_heap_attach,
 	.detach = system_heap_detach,
 	.map_dma_buf = system_heap_map_dma_buf,
@@ -425,6 +443,7 @@ static struct dma_buf *system_heap_allocate(struct dma_heap *heap,
 	buffer->heap = heap;
 	buffer->len = len;
 	buffer->cc_shared = cc_shared;
+	buffer->cached = priv->cached;
 
 	INIT_LIST_HEAD(&pages);
 	i = 0;
@@ -508,10 +527,17 @@ static const struct dma_heap_ops system_heap_ops = {
 
 static struct system_heap_priv system_heap_priv = {
 	.cc_shared = false,
+	.cached = true,
+};
+
+static struct system_heap_priv system_uncached_heap_priv = {
+	.cc_shared = false,
+	.cached = false,
 };
 
 static struct system_heap_priv system_heap_cc_shared_priv = {
 	.cc_shared = true,
+	.cached = true,
 };
 
 static int __init system_heap_create(void)
@@ -523,6 +549,12 @@ static int __init system_heap_create(void)
 	exp_info.ops = &system_heap_ops;
 	exp_info.priv = &system_heap_priv;
 
+	sys_heap = dma_heap_add(&exp_info);
+	if (IS_ERR(sys_heap))
+		return PTR_ERR(sys_heap);
+
+	exp_info.name = "system-uncached";
+	exp_info.priv = &system_uncached_heap_priv;
 	sys_heap = dma_heap_add(&exp_info);
 	if (IS_ERR(sys_heap))
 		return PTR_ERR(sys_heap);

@@ -14,12 +14,21 @@ config MUNCH_QSEECOM
 	  playback is not included and fails closed.
 
 config MUNCH_QSEECOM_NODE_DEBUG
-	bool "Run the experimental munch secure device node test"
+	bool "Run the experimental munch device node test"
 	depends on MUNCH_QSEECOM && DEBUG_KERNEL
 	help
 	  Allow the early bring-up experiment that recreates device nodes
 	  when the vendor daemon has not opened them. This can replace
-	  Android's labels and grant all users access to the secure devices.
+	  Android's labels and grant all users access to the GPU and
+	  secure devices.
 	  Enable only on an isolated test device. If unsure, say N.
+
+if HAS_IOMEM
+source "drivers/vendor/kgsl/Kconfig"
+endif
+
+if DRM
+source "drivers/vendor/qcom-sde/Kconfig"
+endif
 
 endmenu

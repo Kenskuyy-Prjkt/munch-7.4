@@ -44,17 +44,19 @@ struct fpc1020 {
 	bool prepared;
 	wait_queue_head_t irq_wait;
 	atomic_t irq_events;
+	int irq_seen;
+	int power_cfg;
 };
 
 static int fpc_hw_reset(struct fpc1020 *fpc)
 {
 	if (fpc->reset_active)
 		pinctrl_select_state(fpc->pinctrl, fpc->reset_active);
-	gpiod_set_value_cansleep(fpc->reset_gpio, 0);
+	gpiod_set_value_cansleep(fpc->reset_gpio, 1);
 	usleep_range(5000, 5100);
 	if (fpc->reset_active)
 		pinctrl_select_state(fpc->pinctrl, fpc->reset_active);
-	gpiod_set_value_cansleep(fpc->reset_gpio, 1);
+	gpiod_set_value_cansleep(fpc->reset_gpio, 0);
 	usleep_range(100, 200);
 	msleep(5);
 	return 0;
@@ -154,6 +156,71 @@ static ssize_t fpc_show_vendor(struct device *dev,
 	return sysfs_emit(buf, "fpc1020\n");
 }
 
+static ssize_t fpc_show_fingerdown_wait(struct device *dev,
+					struct device_attribute *attr,
+					char *buf)
+{
+	struct fpc1020 *fpc = dev_get_drvdata(dev);
+	int ret;
+
+	/* Block until the next sensor IRQ, as the vendor ABI does. */
+	ret = wait_event_interruptible(fpc->irq_wait,
+				       atomic_read(&fpc->irq_events) !=
+					       fpc->irq_seen);
+	if (ret)
+		return ret;
+	fpc->irq_seen = atomic_read(&fpc->irq_events);
+	return sysfs_emit(buf, "1\n");
+}
+
+static ssize_t fpc_store_simulate_irq(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct fpc1020 *fpc = dev_get_drvdata(dev);
+	bool enable;
+
+	if (kstrtobool(buf, &enable))
+		return -EINVAL;
+	if (enable)
+		fpc_irq(fpc->irq, fpc);
+	return count;
+}
+
+static ssize_t fpc_show_finger_irq(struct device *dev,
+				   struct device_attribute *attr, char *buf)
+{
+	struct fpc1020 *fpc = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%d\n",
+			  gpiod_get_value_cansleep(fpc->irq_gpio));
+}
+
+static ssize_t fpc_show_power_cfg(struct device *dev,
+				  struct device_attribute *attr, char *buf)
+{
+	struct fpc1020 *fpc = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%d\n", fpc->power_cfg);
+}
+
+static ssize_t fpc_store_power_cfg(struct device *dev,
+				   struct device_attribute *attr,
+				   const char *buf, size_t count)
+{
+	struct fpc1020 *fpc = dev_get_drvdata(dev);
+	int val, ret;
+
+	/* Power sequencing is owned by the TA; keep the value the HAL
+	 * wrote so its readback matches, like the vendor shim.
+	 */
+	ret = kstrtoint(buf, 0, &val);
+	if (ret)
+		return ret;
+	fpc->power_cfg = val;
+	return count;
+}
+
 static DEVICE_ATTR(irq, 0444, fpc_show_irq, NULL);
 static DEVICE_ATTR(irq_enable, 0200, NULL, fpc_store_irq_enable);
 static DEVICE_ATTR(wakeup_enable, 0200, NULL, fpc_store_irq_enable);
@@ -162,6 +229,11 @@ static DEVICE_ATTR(device_prepare, 0200, NULL, fpc_store_device_prepare);
 static DEVICE_ATTR(regulator_enable, 0200, NULL, fpc_store_regulator_enable);
 static DEVICE_ATTR(request_vreg, 0200, NULL, fpc_store_regulator_enable);
 static DEVICE_ATTR(vendor, 0444, fpc_show_vendor, NULL);
+static DEVICE_ATTR(fingerdown_wait, 0444, fpc_show_fingerdown_wait, NULL);
+static DEVICE_ATTR(simulate_irq, 0200, NULL, fpc_store_simulate_irq);
+static DEVICE_ATTR(finger_irq, 0644, fpc_show_finger_irq,
+		   fpc_store_simulate_irq);
+static DEVICE_ATTR(power_cfg, 0644, fpc_show_power_cfg, fpc_store_power_cfg);
 
 static struct attribute *fpc_attrs[] = {
 	&dev_attr_irq.attr,
@@ -172,6 +244,10 @@ static struct attribute *fpc_attrs[] = {
 	&dev_attr_regulator_enable.attr,
 	&dev_attr_request_vreg.attr,
 	&dev_attr_vendor.attr,
+	&dev_attr_fingerdown_wait.attr,
+	&dev_attr_simulate_irq.attr,
+	&dev_attr_finger_irq.attr,
+	&dev_attr_power_cfg.attr,
 	NULL,
 };
 ATTRIBUTE_GROUPS(fpc);
@@ -189,10 +265,12 @@ static int fpc_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, fpc);
 	init_waitqueue_head(&fpc->irq_wait);
 
-	fpc->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	fpc->reset_gpio = devm_gpiod_get(dev, "reset",
+			       GPIOD_OUT_LOW | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fpc->reset_gpio))
 		return PTR_ERR(fpc->reset_gpio);
-	fpc->irq_gpio = devm_gpiod_get(dev, "irq", GPIOD_IN);
+	fpc->irq_gpio = devm_gpiod_get(dev, "irq",
+			       GPIOD_IN | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fpc->irq_gpio))
 		return PTR_ERR(fpc->irq_gpio);
 	fpc->vdd = devm_regulator_get(dev, "fp_vdd_vreg");
@@ -202,8 +280,14 @@ static int fpc_probe(struct platform_device *pdev)
 	fpc->pinctrl = devm_pinctrl_get(dev);
 	if (!IS_ERR(fpc->pinctrl)) {
 		fpc->reset_reset = pinctrl_lookup_state(fpc->pinctrl, "fpc1020_reset_reset");
+		if (IS_ERR(fpc->reset_reset))
+			fpc->reset_reset = NULL;
 		fpc->reset_active = pinctrl_lookup_state(fpc->pinctrl, "fpc1020_reset_active");
+		if (IS_ERR(fpc->reset_active))
+			fpc->reset_active = NULL;
 		fpc->irq_active = pinctrl_lookup_state(fpc->pinctrl, "fpc1020_irq_active");
+		if (IS_ERR(fpc->irq_active))
+			fpc->irq_active = NULL;
 		if (fpc->reset_reset)
 			pinctrl_select_state(fpc->pinctrl, fpc->reset_reset);
 	}
@@ -212,7 +296,7 @@ static int fpc_probe(struct platform_device *pdev)
 	if (fpc->irq < 0)
 		return fpc->irq;
 	ret = devm_request_threaded_irq(dev, fpc->irq, NULL, fpc_irq,
-					IRQF_TRIGGER_RISING | IRQF_ONESHOT,
+					IRQF_TRIGGER_RISING | IRQF_ONESHOT | IRQF_SHARED,
 					"fpc1020", fpc);
 	if (ret)
 		return ret;

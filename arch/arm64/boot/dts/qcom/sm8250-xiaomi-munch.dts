@@ -50,7 +50,7 @@
 			boot_devices = "soc/1d84000.ufshc";
 			vbmeta {
 				compatible = "android,vbmeta";
-				parts = "vbmeta,boot,system,vendor,dtbo";
+				parts = "vbmeta,vbmeta_system,boot,dtbo,vendor_boot,system,system_ext,product,vendor,odm";
 			};
 
 			fstab {
@@ -58,10 +58,10 @@
 
 				vendor {
 					compatible = "android,vendor";
-					dev = "/dev/block/platform/soc/1d84000.ufshc/by-name/vendor";
+					dev = "vendor";
 					type = "ext4";
 					mnt_flags = "ro,barrier=1,discard";
-					fsmgr_flags = "wait,avb";
+					fsmgr_flags = "wait,slotselect,avb=vbmeta,logical,first_stage_mount";
 					status = "ok";
 				};
 			};
@@ -82,32 +82,6 @@
 		ap2mdm-errfatal-gpios = <&tlmm 57 GPIO_ACTIVE_HIGH>;
 		mdm2ap-status-gpios = <&tlmm 3 GPIO_ACTIVE_HIGH>;
 		mdm2ap-errfatal-gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
-	};
-
-	/*
-	 * Fingerprint is multi-sourced: Goodix (L13A 3.0 V) or FPC1020
-	 * (L5C 1.8 V), same IRQ/reset pins. The sensor SPI controller
-	 * belongs to the secure world and must stay disabled here.
-	 * Android HAL selects the fitted vendor at runtime.
-	 */
-	fingerprint {
-		compatible = "goodix,fingerprint";
-		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
-		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
-		fp_vdd_vreg-supply = <&vreg_l13a_3p0>;
-		pinctrl-0 = <&fingerprint_default>;
-		pinctrl-names = "default";
-	};
-
-	fingerprint_fpc {
-		compatible = "fpc,fpc1020";
-		interrupt-parent = <&tlmm>;
-		interrupts = <23 IRQ_TYPE_LEVEL_HIGH>;
-		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
-		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
-		fp_vdd_vreg-supply = <&vreg_l5c_1p8>;
-		pinctrl-0 = <&fingerprint_default>;
-		pinctrl-names = "default";
 	};
 
 	/* Switches the top amp between the top speaker and the earpiece */
@@ -155,17 +129,17 @@
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges;
-		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 androidboot.console=ttyMSM0 androidboot.boot_devices=soc/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3";
+		bootargs = "loglevel=8 ignore_loglevel printk.devkmsg=on androidboot.hardware=qcom androidboot.bootdevice=1d84000.ufshc console=tty0 clk_ignore_unused firmware_class.path=/vendor/firmware androidboot.console=ttyMSM0 androidboot.boot_devices=soc/1d84000.ufshc androidboot.fstab_suffix=qcom androidboot.init_fatal_reboot_target=recovery androidboot.usbcontroller=a600000.dwc3 loop.max_part=7 swiotlb=2048 androidboot.memcg=1 cgroup.memory=nokmem,nosocket reboot=panic_warm service_locator.enable=1";
 
 		/* cont-splash framebuffer handed over by ABL */
-		framebuffer@9c000000 {
+		framebuffer: framebuffer@9c000000 {
 			compatible = "simple-framebuffer";
 			reg = <0x0 0x9c000000 0x0 0x800000>;
 			width = <1080>;
 			height = <2400>;
 			stride = <(1080 * 4)>;
 			format = "a8r8g8b8";
-			status = "okay";
+			status = "disabled";
 		};
 	};
 
@@ -333,6 +307,16 @@
 			no-map;
 		};
 
+		/*
+		 * The picture of the boot loader. The display driver looks
+		 * for this name, takes the running panel over, and gives
+		 * the memory back.
+		 */
+		cont_splash_mem: cont_splash_region@9c000000 {
+			reg = <0x0 0x9c000000 0x0 0x2300000>;
+			label = "cont_splash_region";
+		};
+
 		/* keeps the kernel log over a forced reboot, see /sys/fs/pstore */
 		ramoops@b0000000 {
 			compatible = "ramoops";
@@ -343,10 +327,42 @@
 			no-map;
 		};
 
-		disp_rdump_mem: memory@b0400000 {
+		disp_rdump_mem: disp_rdump_region@b0400000 {
 			reg = <0x0 0xb0400000 0x0 0x200000>;
 			no-map;
 		};
+	};
+};
+
+/*
+ * Fingerprint is multi-sourced: Goodix (L13A 3.0 V) or FPC1020
+ * (L5C 1.8 V), same IRQ/reset pins. The sensor SPI controller
+ * belongs to the secure world and must stay disabled here.
+ * Android HAL selects the fitted vendor at runtime. The nodes live
+ * under &soc with the vendor names so the platform devices are
+ * soc:fingerprint_goodix and soc:fingerprint_fpc, the sysfs paths
+ * vendor init and sepolicy genfscon assume; at the root they were
+ * platform/fingerprint{,_fpc} and the HAL never found them.
+ */
+&soc {
+	fingerprint_goodix {
+		compatible = "goodix,fingerprint";
+		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
+		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
+		fp_vdd_vreg-supply = <&vreg_l13a_3p0>;
+		pinctrl-0 = <&fingerprint_default>;
+		pinctrl-names = "default";
+	};
+
+	fingerprint_fpc {
+		compatible = "fpc,fpc1020";
+		interrupt-parent = <&tlmm>;
+		interrupts = <23 IRQ_TYPE_LEVEL_HIGH>;
+		reset-gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
+		irq-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
+		fp_vdd_vreg-supply = <&vreg_l5c_1p8>;
+		pinctrl-0 = <&fingerprint_default>;
+		pinctrl-names = "default";
 	};
 };
 
@@ -1039,6 +1055,8 @@
 	fuel-gauge@55 {
 		compatible = "ti,bq27z561";
 		reg = <0x55>;
+		/* vendor health HAL looks up "battery" by name */
+		power-supply-name = "battery";
 	};
 
 	pm8008: pmic@8 {
@@ -1124,7 +1142,7 @@
 		reg = <0x0>;
 
 		spi-max-frequency = <19200000>;
-		power-supply = <&vph_pwr>;
+		irda_regulator-supply = <&vph_pwr>;
 	};
 };
 
@@ -1386,6 +1404,8 @@
 
 &pm8150b_charger {
 	status = "okay";
+	/* vendor health HAL looks up "usb" by name */
+	power-supply-name = "usb";
 	monitored-battery = <&battery>;
 	/* TCPM port psy: lets the charger follow the PD / Type-C current */
 	power-supplies = <&pm8150b_typec>;
@@ -2015,3 +2035,6 @@
 		qcom,qsee-reentrancy-support = <2>;
 	};
 };
+
+#include "sm8250-xiaomi-munch-sde.dtsi"
+#include "sm8250-xiaomi-munch-kgsl.dtsi"

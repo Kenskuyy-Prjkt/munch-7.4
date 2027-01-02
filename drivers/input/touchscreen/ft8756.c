@@ -25,7 +25,7 @@
 #include <linux/firmware.h>
 
 /* Misc */
-#define FT8756_NUM_SUPPLIES 3
+#define FT8756_NUM_SUPPLIES 2
 #define FT8756_MAX_RETRIES	3
 
 #define DATA_CRC_EN 0x20
@@ -498,13 +498,15 @@ static int ft8756_spi_probe(struct spi_device *spi)
 
 	gpiod_set_consumer_name(ts->irq_gpio, "ft8756 irq");
 
-	/* If the device follows a DRM panel, skip regulator initialization */
-	if (drm_is_panel_follower(dev))
-		goto skip_regulators;
-
+	/*
+	 * The vio/ibb rails are dedicated to the touchscreen on
+	 * munch/alioth and nothing else enables them, panel follower
+	 * or not: without this the chip only works while the
+	 * bootloader rails stay on, until regulator_disable_unused()
+	 * cuts them.
+	 */
 	ts->supplies[0].supply = "vio";
-	ts->supplies[1].supply = "lab";
-	ts->supplies[2].supply = "ibb";
+	ts->supplies[1].supply = "ibb";
 	ret = devm_regulator_bulk_get(dev,
 					  FT8756_NUM_SUPPLIES,
 					  ts->supplies);
@@ -524,7 +526,6 @@ static int ft8756_spi_probe(struct spi_device *spi)
 	if (ret)
 		return ret;
 
-skip_regulators:
 	ret = ft8756_check_chip_id(ts);
 	if (ret)
 		return ret;
@@ -537,16 +538,26 @@ skip_regulators:
 
 	/* Request threaded IRQ for touch screen interrupts */
 	ret = devm_request_threaded_irq(dev, ts->irq, NULL, ft8756_irq_handler,
-			 IRQ_TYPE_EDGE_RISING | IRQF_ONESHOT, dev_name(dev), ts);
+			 IRQF_TRIGGER_FALLING | IRQF_ONESHOT, dev_name(dev), ts);
 	if (ret) {
 		dev_err(dev, "request irq failed: %d\n", ret);
 		return ret;
 	}
 
-	/* If the device follows a DRM panel, configure panel follower */
+	/*
+	 * If the device follows a DRM panel, configure panel follower.
+	 * Keep the IRQ disabled until panel_prepared() so the enable
+	 * there is balanced, and propagate -EPROBE_DEFER when the
+	 * panel has not probed yet instead of silently never
+	 * following it.
+	 */
 	if (drm_is_panel_follower(dev)) {
+		disable_irq(ts->irq);
 		ts->panel_follower.funcs = &ft8756_panel_follower_funcs;
-		devm_drm_panel_add_follower(dev, &ts->panel_follower);
+		ret = devm_drm_panel_add_follower(dev, &ts->panel_follower);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "failed to follow panel\n");
 	}
 
 	ret = devm_device_add_group(dev, &ft8756_attr_group);
@@ -603,6 +614,9 @@ static int panel_prepared(struct drm_panel_follower *follower)
 {
 	struct ft8756_ts *ts = container_of(follower, struct ft8756_ts, panel_follower);
 
+	/* panel_unpreparing() put the chip to sleep: wake it first */
+	ft8756_reset(ts);
+	ts->sleeping = false;
 	enable_irq(ts->irq);
 
 	return 0;
@@ -613,6 +627,7 @@ static int panel_unpreparing(struct drm_panel_follower *follower)
 	struct ft8756_ts *ts = container_of(follower, struct ft8756_ts, panel_follower);
 
 	disable_irq(ts->irq);
+	ts->sleeping = true;
 
 	return ft8756_internal_pm_suspend(ts->dev);
 }

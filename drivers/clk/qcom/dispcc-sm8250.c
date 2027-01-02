@@ -3,13 +3,16 @@
  * Copyright (c) 2018-2020, 2022, The Linux Foundation. All rights reserved.
  */
 
+#include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
 
 #include <dt-bindings/clock/qcom,dispcc-sm8250.h>
+#include <dt-bindings/power/qcom,rpmhpd.h>
 
 #include "clk-alpha-pll.h"
 #include "clk-branch.h"
@@ -564,7 +567,7 @@ static struct clk_rcg2 disp_cc_mdss_mdp_clk_src = {
 		.parent_data = disp_cc_parent_data_5,
 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_5),
 		.flags = CLK_SET_RATE_PARENT,
-		.ops = &clk_rcg2_shared_ops,
+		.ops = &clk_rcg2_shared_no_init_park_ops,
 	},
 };
 
@@ -577,7 +580,7 @@ static struct clk_rcg2 disp_cc_mdss_pclk0_clk_src = {
 		.name = "disp_cc_mdss_pclk0_clk_src",
 		.parent_data = disp_cc_parent_data_6,
 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_6),
-		.flags = CLK_SET_RATE_PARENT | CLK_OPS_PARENT_ENABLE,
+		.flags = CLK_SET_RATE_PARENT,
 		.ops = &clk_pixel_ops,
 	},
 };
@@ -591,7 +594,7 @@ static struct clk_rcg2 disp_cc_mdss_pclk1_clk_src = {
 		.name = "disp_cc_mdss_pclk1_clk_src",
 		.parent_data = disp_cc_parent_data_6,
 		.num_parents = ARRAY_SIZE(disp_cc_parent_data_6),
-		.flags = CLK_SET_RATE_PARENT | CLK_OPS_PARENT_ENABLE,
+		.flags = CLK_SET_RATE_PARENT,
 		.ops = &clk_pixel_ops,
 	},
 };
@@ -712,7 +715,7 @@ static struct clk_branch disp_cc_mdss_ahb_clk = {
 
 static struct clk_branch disp_cc_mdss_byte0_clk = {
 	.halt_reg = 0x2028,
-	.halt_check = BRANCH_HALT,
+	.halt_check = BRANCH_HALT_VOTED,
 	.clkr = {
 		.enable_reg = 0x2028,
 		.enable_mask = BIT(0),
@@ -730,7 +733,7 @@ static struct clk_branch disp_cc_mdss_byte0_clk = {
 
 static struct clk_branch disp_cc_mdss_byte0_intf_clk = {
 	.halt_reg = 0x202c,
-	.halt_check = BRANCH_HALT,
+	.halt_check = BRANCH_HALT_VOTED,
 	.clkr = {
 		.enable_reg = 0x202c,
 		.enable_mask = BIT(0),
@@ -1036,7 +1039,7 @@ static struct clk_branch disp_cc_mdss_non_gdsc_ahb_clk = {
 
 static struct clk_branch disp_cc_mdss_pclk0_clk = {
 	.halt_reg = 0x2004,
-	.halt_check = BRANCH_HALT,
+	.halt_check = BRANCH_HALT_VOTED,
 	.clkr = {
 		.enable_reg = 0x2004,
 		.enable_mask = BIT(0),
@@ -1149,9 +1152,15 @@ static struct gdsc mdss_gdsc = {
 	.clk_dis_wait_val = 0xf,
 	.pd = {
 		.name = "mdss_gdsc",
+		/* Temporary bring-up: clk_ignore_unused does not stop
+		 * genpd sync_state from collapsing MDSS_GDSC before the
+		 * display driver first enables its regulator, which
+		 * loses the MDP/DSI register state the bootloader left.
+		 */
+		.flags = GENPD_FLAG_NO_SYNC_STATE,
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = HW_CTRL | RETAIN_FF_ENABLE,
+	.flags = HW_CTRL_TRIGGER | RETAIN_FF_ENABLE,
 };
 
 static struct clk_regmap *disp_cc_sm8250_clocks[] = {
@@ -1260,6 +1269,70 @@ static const struct of_device_id disp_cc_sm8250_match_table[] = {
 	{ }
 };
 MODULE_DEVICE_TABLE(of, disp_cc_sm8250_match_table);
+
+/*
+ * The display driver of munch only calls clk_set_rate() for the MDP clock, so
+ * the clock controller votes for the voltage. These are the levels of msm-4.19.
+ */
+static unsigned int disp_cc_sm8250_mdp_level(unsigned long rate)
+{
+	if (rate > 345000000)
+		return RPMH_REGULATOR_LEVEL_NOM;
+	if (rate > 300000000)
+		return RPMH_REGULATOR_LEVEL_SVS_L1;
+	if (rate > 200000000)
+		return RPMH_REGULATOR_LEVEL_SVS;
+
+	return RPMH_REGULATOR_LEVEL_LOW_SVS;
+}
+
+struct disp_cc_mdp_vote {
+	struct notifier_block nb;
+	struct device *dev;
+};
+
+static int disp_cc_sm8250_mdp_notify(struct notifier_block *nb,
+				     unsigned long event, void *data)
+{
+	struct disp_cc_mdp_vote *vote = container_of(nb, struct disp_cc_mdp_vote, nb);
+	struct clk_notifier_data *ndata = data;
+	unsigned int old = disp_cc_sm8250_mdp_level(ndata->old_rate);
+	unsigned int new = disp_cc_sm8250_mdp_level(ndata->new_rate);
+	int ret = 0;
+
+	/* Up before the change, down after it. */
+	if ((event == PRE_RATE_CHANGE && new > old) ||
+	    (event == POST_RATE_CHANGE && new < old))
+		ret = dev_pm_genpd_set_performance_state(vote->dev, new);
+	else if (event == ABORT_RATE_CHANGE && new > old)
+		ret = dev_pm_genpd_set_performance_state(vote->dev, old);
+
+	return notifier_from_errno(ret);
+}
+
+static int disp_cc_sm8250_mdp_vote(struct device *dev)
+{
+	struct disp_cc_mdp_vote *vote;
+	struct clk *clk;
+	int ret;
+
+	vote = devm_kzalloc(dev, sizeof(*vote), GFP_KERNEL);
+	if (!vote)
+		return -ENOMEM;
+
+	clk = devm_clk_hw_get_clk(dev, &disp_cc_mdss_mdp_clk_src.clkr.hw, "mdp");
+	if (IS_ERR(clk))
+		return PTR_ERR(clk);
+
+	vote->dev = dev;
+	vote->nb.notifier_call = disp_cc_sm8250_mdp_notify;
+	ret = devm_clk_notifier_register(dev, clk, &vote->nb);
+	if (ret)
+		return ret;
+
+	return dev_pm_genpd_set_performance_state(dev,
+						  disp_cc_sm8250_mdp_level(clk_get_rate(clk)));
+}
 
 static int disp_cc_sm8250_probe(struct platform_device *pdev)
 {
@@ -1381,10 +1454,24 @@ static int disp_cc_sm8250_probe(struct platform_device *pdev)
 	regmap_update_bits(regmap, 0x8000, 0x10, 0x10);
 
 	ret = qcom_cc_really_probe(&pdev->dev, &disp_cc_sm8250_desc, regmap);
+	if (!ret && of_device_is_compatible(pdev->dev.of_node, "qcom,sm8250-dispcc"))
+		ret = disp_cc_sm8250_mdp_vote(&pdev->dev);
 
-	pm_runtime_put(&pdev->dev);
+	if (ret) {
+		pm_runtime_put(&pdev->dev);
+		return ret;
+	}
 
-	return ret;
+	/*
+	 * Temporary bring-up: keep the controller runtime-active.
+	 * Runtime-suspending it drops the MMCX performance vote the
+	 * MDP clock notifier placed (genpd drops the performance
+	 * state on suspend and the notifier only records the level
+	 * while suspended), leaving MDP at the LOW_SVS floor during
+	 * the splash/fbcon window. The SDE node has no MMCX vote of
+	 * its own to replace it.
+	 */
+	return 0;
 }
 
 static struct platform_driver disp_cc_sm8250_driver = {

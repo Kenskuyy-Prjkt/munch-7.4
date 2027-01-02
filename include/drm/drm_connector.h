@@ -2293,6 +2293,19 @@ struct drm_connector_cec {
 struct drm_connector {
 	/** @dev: parent DRM device */
 	struct drm_device *dev;
+#if IS_ENABLED(CONFIG_QCOM_SDE_DISPLAY)
+	/** @panel: panel attached to this connector (vendor SDE) */
+	struct drm_panel *panel;
+	/* HDR sink properties (vendor SDE) */
+	bool hdr_supported;
+	bool hdr_metadata_type_one;
+	u32 hdr_eotf;
+	u32 hdr_max_luminance;
+	u32 hdr_avg_luminance;
+	u32 hdr_min_luminance;
+	u32 hdr_plus_app_ver;
+	u32 color_enc_fmt;
+#endif
 	/** @kdev: kernel device for sysfs attributes */
 	struct device *kdev;
 	/** @attr: sysfs attributes */
