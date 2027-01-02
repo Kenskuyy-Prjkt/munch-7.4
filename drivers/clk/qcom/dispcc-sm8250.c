@@ -1152,12 +1152,6 @@ static struct gdsc mdss_gdsc = {
 	.clk_dis_wait_val = 0xf,
 	.pd = {
 		.name = "mdss_gdsc",
-		/* Temporary bring-up: clk_ignore_unused does not stop
-		 * genpd sync_state from collapsing MDSS_GDSC before the
-		 * display driver first enables its regulator, which
-		 * loses the MDP/DSI register state the bootloader left.
-		 */
-		.flags = GENPD_FLAG_NO_SYNC_STATE,
 	},
 	.pwrsts = PWRSTS_OFF_ON,
 	.flags = HW_CTRL_TRIGGER | RETAIN_FF_ENABLE,
