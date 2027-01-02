@@ -52,11 +52,11 @@ static int fpc_hw_reset(struct fpc1020 *fpc)
 {
 	if (fpc->reset_active)
 		pinctrl_select_state(fpc->pinctrl, fpc->reset_active);
-	gpiod_set_value_cansleep(fpc->reset_gpio, 0);
+	gpiod_set_value_cansleep(fpc->reset_gpio, 1);
 	usleep_range(5000, 5100);
 	if (fpc->reset_active)
 		pinctrl_select_state(fpc->pinctrl, fpc->reset_active);
-	gpiod_set_value_cansleep(fpc->reset_gpio, 1);
+	gpiod_set_value_cansleep(fpc->reset_gpio, 0);
 	usleep_range(100, 200);
 	msleep(5);
 	return 0;
@@ -266,7 +266,7 @@ static int fpc_probe(struct platform_device *pdev)
 	init_waitqueue_head(&fpc->irq_wait);
 
 	fpc->reset_gpio = devm_gpiod_get(dev, "reset",
-			       GPIOD_OUT_HIGH | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
+			       GPIOD_OUT_LOW | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fpc->reset_gpio))
 		return PTR_ERR(fpc->reset_gpio);
 	fpc->irq_gpio = devm_gpiod_get(dev, "irq",

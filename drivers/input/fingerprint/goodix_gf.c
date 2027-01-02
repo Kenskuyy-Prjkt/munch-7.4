@@ -58,11 +58,11 @@ struct goodix_fp {
 
 static void goodix_reset(struct goodix_fp *fp)
 {
-	gpiod_set_value_cansleep(fp->reset_gpio, 1);
-	msleep(3);
 	gpiod_set_value_cansleep(fp->reset_gpio, 0);
 	msleep(3);
 	gpiod_set_value_cansleep(fp->reset_gpio, 1);
+	msleep(3);
+	gpiod_set_value_cansleep(fp->reset_gpio, 0);
 	msleep(3);
 }
 
@@ -170,7 +170,7 @@ static int goodix_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, fp);
 
 	fp->reset_gpio = devm_gpiod_get(dev, "reset",
-			       GPIOD_OUT_HIGH | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
+			       GPIOD_OUT_LOW | GPIOD_FLAGS_BIT_NONEXCLUSIVE);
 	if (IS_ERR(fp->reset_gpio))
 		return PTR_ERR(fp->reset_gpio);
 	fp->irq_gpio = devm_gpiod_get(dev, "irq",
