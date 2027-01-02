@@ -170,7 +170,9 @@ write_boot;
 # cannot load on this kernel anyway) and restore contexts.
 ui_print "Installing modules to vendor_dlkm...";
 SLOT=$(getprop ro.boot.slot_suffix);
-[ -z "$SLOT" ] && SLOT=_a;
+# Never guess the slot: installing modules to the inactive slot
+# leaves the booted slot with stale 4.19 modules.
+[ -z "$SLOT" ] && abort "ro.boot.slot_suffix empty, cannot pick module slot";
 mkdir -p /tmp/vendor_dlkm;
 if mount -o rw /dev/block/mapper/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null || mount -o rw /dev/block/bootdevice/by-name/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null; then
   rm -rf /tmp/vendor_dlkm/lib/modules;
