@@ -97,6 +97,39 @@ BLOCK=/dev/block/bootdevice/by-name/vendor_boot;
 reset_ak;
 dump_boot;
 write_boot;
+# AnyKernel3 do.modules only pushes *.ko and only remounts
+# system/vendor/product rw, so modules/vendor_dlkm/* never lands on
+# the vendor_dlkm partition and the ROM keeps its 4.19 modules.load.
+# Install the module set ourselves: mount the active slot's
+# vendor_dlkm rw, replace lib/modules wholesale (stale 4.19 .ko
+# cannot load on this kernel anyway) and restore contexts.
+ui_print "Installing modules to vendor_dlkm...";
+SLOT=$(getprop ro.boot.slot_suffix);
+[ -z "$SLOT" ] && SLOT=_a;
+mkdir -p /tmp/vendor_dlkm;
+if mount -o rw /dev/block/mapper/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null || mount -o rw /dev/block/bootdevice/by-name/vendor_dlkm$SLOT /tmp/vendor_dlkm 2>/dev/null; then
+  rm -rf /tmp/vendor_dlkm/lib/modules;
+  mkdir -p /tmp/vendor_dlkm/lib/modules;
+  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/lib/modules/;
+  chown -R 0:0 /tmp/vendor_dlkm/lib/modules;
+  chmod 644 /tmp/vendor_dlkm/lib/modules/*;
+  chcon -R u:object_r:vendor_file:s0 /tmp/vendor_dlkm/lib/modules 2>/dev/null;
+  umount /tmp/vendor_dlkm;
+elif mount -o rw /dev/block/mapper/vendor$SLOT /tmp/vendor_dlkm 2>/dev/null; then
+  # No vendor_dlkm partition (vendor 4.19 ROMs keep everything
+  # built-in): stage the modules under vendor/vendor_dlkm so the
+  # set is at least present and labelled for init/libmodprobe.
+  ui_print "No vendor_dlkm partition, staging modules in vendor...";
+  rm -rf /tmp/vendor_dlkm/vendor_dlkm/lib/modules;
+  mkdir -p /tmp/vendor_dlkm/vendor_dlkm/lib/modules;
+  cp -r $AKHOME/modules/vendor_dlkm/lib/modules/. /tmp/vendor_dlkm/vendor_dlkm/lib/modules/;
+  chown -R 0:0 /tmp/vendor_dlkm/vendor_dlkm/lib/modules;
+  chmod 644 /tmp/vendor_dlkm/vendor_dlkm/lib/modules/*;
+  chcon -R u:object_r:vendor_file:s0 /tmp/vendor_dlkm/vendor_dlkm/lib/modules 2>/dev/null;
+  umount /tmp/vendor_dlkm;
+else
+  ui_print "WARNING: vendor_dlkm mount failed, modules not installed!";
+fi;
 AK3EOF
 
 # Stage the build outputs under the names AnyKernel3 expects.
@@ -133,6 +166,42 @@ find "$MOD_STAGE" -name '*.ko' -exec cp {} "$AK3_DIR/modules/vendor_dlkm/lib/mod
 for f in modules.dep modules.alias modules.softdep modules.symbols; do
     find "$MOD_STAGE" -name "$f" -exec cp {} "$AK3_DIR/modules/vendor_dlkm/lib/modules/" \;
 done
+# Android init loads vendor modules by the names in modules.load and
+# resolves dependencies through modules.dep. Without our own
+# modules.load the ROM keeps its 4.19 list (every entry fails
+# vermagic) and none of these .ko ever load; with depmod's
+# kernel/... paths in modules.dep, libmodprobe cannot find the flat
+# files either. Emit both in the flat layout actually packaged,
+# modules.load in dependency order (dependencies first).
+python3 - "$AK3_DIR/modules/vendor_dlkm/lib/modules" <<'PYEOF'
+import os, sys
+moddir = sys.argv[1]
+deps = {}
+with open(os.path.join(moddir, 'modules.dep')) as f:
+    for line in f:
+        line = line.strip()
+        if not line:
+            continue
+        target, _, rest = line.partition(':')
+        deps[os.path.basename(target)] = [os.path.basename(d)
+                                          for d in rest.split()]
+with open(os.path.join(moddir, 'modules.dep'), 'w') as f:
+    for name in sorted(deps):
+        f.write('%s:%s\n' % (name, ''.join(' ' + d for d in deps[name])))
+order, seen = [], set()
+def visit(name):
+    if name in seen or name not in deps:
+        return
+    seen.add(name)
+    for dep in deps[name]:
+        visit(dep)
+    order.append(name)
+for name in sorted(deps):
+    visit(name)
+for fname in ('modules.load', 'modules.load.recovery'):
+    with open(os.path.join(moddir, fname), 'w') as f:
+        f.write('\n'.join(order) + '\n')
+PYEOF
 echo "Modules packaged: $(find "$AK3_DIR/modules" -name '*.ko' | wc -l)"
 
 ZIP_NAME="munch-7.4-$(date "+%Y%m%d-%H%M%S").zip"
