@@ -795,7 +795,9 @@ static int msm_drm_init(struct device *dev, struct drm_driver *drv)
 	 * modeset before those votes can fail against a
 	 * still-unpowered panel.
 	 */
+	pr_emerg("munch-diag: drm_client_setup start\n");
 	drm_client_setup(ddev, NULL);
+	pr_emerg("munch-diag: drm_client_setup done\n");
 
 	drm_kms_helper_poll_init(ddev);
 	dev_info(dev, "msm_drm: display bind complete\n");
